@@ -1,4 +1,4 @@
-const CACHE = 'mi-agenda-v49';
+const CACHE = 'mi-agenda-v50';
 const PRECACHE = ['./index.html','./literatura.js','./manifest.json'];
 
 self.addEventListener('install', event => {
@@ -23,6 +23,13 @@ self.addEventListener('fetch', event => {
       }
       return response;
     }).catch(()=>caches.match('./index.html')));
+    return;
+  }
+  if(url.pathname.endsWith('/literatura.js')){
+    event.respondWith(fetch(request,{cache:'no-store'}).then(response=>{
+      if(response&&response.ok){const copy=response.clone();caches.open(CACHE).then(cache=>cache.put(request,copy))}
+      return response;
+    }).catch(()=>caches.match(request)));
     return;
   }
   event.respondWith(caches.match(request).then(cached=>{
