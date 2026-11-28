@@ -42,22 +42,12 @@ const attachStyle=document.createElement('style');attachStyle.textContent='#lite
 const panel=document.createElement('section');panel.id='literaturaPanel';
 panel.innerHTML="<div class=\"lit-layout\"><div class=\"lit-left-column\"><div class=\"lit-card lit-control-card\"><div class=\"lit-control-head\"><div class=\"lit-heading-group\"><span class=\"lit-round-icon\" aria-hidden=\"true\">⬡</span><div><h2>Control de Cargamentos de Literatura</h2><div class=\"lit-sub\">Registro de llegadas, recogidas y congregación responsable.</div></div></div><button id=\"literaturaAdd\" class=\"lit-add\" type=\"button\">＋ Nuevo Registro</button></div><div class=\"lit-table-wrap\"><table><thead><tr><th>#</th><th>▣ Fecha de Llega a Deposito</th><th>▣ Fecha de acomodo</th><th>◷ Hora de Recogida</th><th>♧ Congregación Responsable</th><th>Acciones</th></tr></thead><tbody id=\"litRows\"></tbody></table></div></div><div class=\"lit-me-toca\"><span class=\"lit-truck\" aria-hidden=\"true\">🚚</span><div class=\"lit-me-copy\"><small>ME TOCA:</small><strong id=\"litMeToca\">Selecciona un registro y asigna una congregación</strong><em>Llevar la literatura al resguardo.</em><span id=\"litMeTocaDate\">Fecha de recogida pendiente</span></div></div><div id=\"litSaveStatus\">Guardado automáticamente en este dispositivo.</div></div></div>";
 
-/* PESTAÑAS DE LITERATURA: se conserva el contenido actual de Cargamentos. */
-const litTabs=document.createElement('div');
-litTabs.className='lit-section-tabs';
-litTabs.innerHTML='<button type="button" class="lit-section-tab active" data-lit-tab="cargamentos">Cargamentos</button><button type="button" class="lit-section-tab" data-lit-tab="acomodo">Acomodo y limpieza</button>';
-const litExistingContent=document.createElement('div');
-litExistingContent.className='lit-existing-content';
-while(panel.firstChild)litExistingContent.appendChild(panel.firstChild);
-panel.append(litTabs,litExistingContent);
-const litEmptyTab=document.createElement('div');
-litEmptyTab.className='lit-empty-tab';
-litEmptyTab.hidden=true;
-panel.appendChild(litEmptyTab);
-const litTabsStyle=document.createElement('style');
-litTabsStyle.textContent='#literaturaPanel .lit-section-tabs{display:flex;gap:8px;margin:0 0 14px;padding:4px;background:#e8eef6;border-radius:12px}#literaturaPanel .lit-section-tab{flex:1;min-height:44px;padding:10px 12px;border:0;border-radius:9px;background:transparent;color:#254565;font:700 14px Arial,sans-serif;cursor:pointer}#literaturaPanel .lit-section-tab.active{background:#123d68;color:#fff;box-shadow:0 2px 6px rgba(18,61,104,.2)}#literaturaPanel .lit-empty-tab{min-height:120px}';
-document.head.appendChild(litTabsStyle);
-litTabs.addEventListener('click',e=>{const b=e.target.closest('[data-lit-tab]');if(!b)return;const isCurrent=b.dataset.litTab==='cargamentos';litTabs.querySelectorAll('.lit-section-tab').forEach(x=>x.classList.toggle('active',x===b));litExistingContent.hidden=!isCurrent;litEmptyTab.hidden=isCurrent;});
+/* Se conserva la pantalla original de Literatura sin pestañas adicionales. */
+while(litExistingContent.firstChild)panel.appendChild(litExistingContent.firstChild);
+litTabs.remove();
+litExistingContent.remove();
+litEmptyTab.remove();
+litTabsStyle.remove();
 
 const tableWrap=panel.querySelector('.lit-table-wrap');
 if(tableWrap){
