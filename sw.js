@@ -1,4 +1,4 @@
-const CACHE = 'mi-agenda-v51';
+const CACHE = 'mi-agenda-v52';
 const PRECACHE = ['./index.html','./literatura.js','./manifest.json'];
 
 self.addEventListener('install', event => {
