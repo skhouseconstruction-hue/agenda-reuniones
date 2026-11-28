@@ -42,12 +42,7 @@ const attachStyle=document.createElement('style');attachStyle.textContent='#lite
 const panel=document.createElement('section');panel.id='literaturaPanel';
 panel.innerHTML="<div class=\"lit-layout\"><div class=\"lit-left-column\"><div class=\"lit-card lit-control-card\"><div class=\"lit-control-head\"><div class=\"lit-heading-group\"><span class=\"lit-round-icon\" aria-hidden=\"true\">⬡</span><div><h2>Control de Cargamentos de Literatura</h2><div class=\"lit-sub\">Registro de llegadas, recogidas y congregación responsable.</div></div></div><button id=\"literaturaAdd\" class=\"lit-add\" type=\"button\">＋ Nuevo Registro</button></div><div class=\"lit-table-wrap\"><table><thead><tr><th>#</th><th>▣ Fecha de Llega a Deposito</th><th>▣ Acomodo y limpieza</th><th>▣ Fecha de Recogida</th><th>◷ Hora de Recogida</th><th>♧ Congregación Responsable</th><th>Acciones</th></tr></thead><tbody id=\"litRows\"></tbody></table></div></div><div class=\"lit-me-toca\"><span class=\"lit-truck\" aria-hidden=\"true\">🚚</span><div class=\"lit-me-copy\"><small>ME TOCA:</small><strong id=\"litMeToca\">Selecciona un registro y asigna una congregación</strong><em>Llevar la literatura al resguardo.</em><span id=\"litMeTocaDate\">Fecha de recogida pendiente</span></div></div><div id=\"litSaveStatus\">Guardado automáticamente en este dispositivo.</div></div></div>";
 
-/* Se conserva la pantalla original de Literatura sin pestañas adicionales. */
-while(litExistingContent.firstChild)panel.appendChild(litExistingContent.firstChild);
-litTabs.remove();
-litExistingContent.remove();
-litEmptyTab.remove();
-litTabsStyle.remove();
+/* El panel se construye aquí; no depende de pestañas ni elementos externos. */
 
 const tableWrap=panel.querySelector('.lit-table-wrap');
 if(tableWrap){
