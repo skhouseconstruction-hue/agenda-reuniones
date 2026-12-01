@@ -2466,7 +2466,17 @@ async function renderNextElderMeetingPreview(){
 async function openElderPreviewFile(id,index){const e=events.find(x=>String(x.id)===String(id)&&x.type==='Reunión de ancianos');let f=e&&Array.isArray(e.elderFiles)?e.elderFiles[index]:null;try{const stored=await elderFilesGet(id);if(stored[index])f=stored[index];}catch(err){}if(!f||!f.data)return;try{const parts=String(f.data).split(',');if(parts.length<2)throw new Error('Archivo inválido');const mime=f.type||parts[0].match(/data:([^;]+)/)?.[1]||'application/octet-stream';const raw=atob(parts.slice(1).join(','));const bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);const blob=new Blob([bytes],{type:mime});if(mime==='application/pdf'||/\.pdf$/i.test(f.name||'')){showMeetingLibraryPreview(blob,f.name||'Documento PDF');return;}showMeetingLibraryPreview(blob,f.name||'Archivo');}catch(err){console.error(err);alert('No se pudo abrir el archivo adjunto.');}}
 function editSelectedElderMeeting(){const picker=$('elderMeetingPicker');const id=picker?.value;if(!id){alert('Selecciona una reunión de ancianos para editar.');return;}openForm('Reunión de ancianos',id);}
 let mainAgendaCalendarCursor=new Date();mainAgendaCalendarCursor.setDate(1);let mainAgendaCalendarSelected=localDateISO();let mainAgendaView='list';
-function setMainAgendaView(view){mainAgendaView=view==='calendar'?'calendar':'list';$('mainAgendaListView')?.classList.toggle('hidden',mainAgendaView!=='list');$('mainAgendaCalendarView')?.classList.toggle('hidden',mainAgendaView!=='calendar');$('mainAgendaListViewBtn')?.classList.toggle('active',mainAgendaView==='list');$('mainAgendaCalendarViewBtn')?.classList.toggle('active',mainAgendaView==='calendar');if(mainAgendaView==='calendar')renderMainAgendaCalendar();}
+function setMainAgendaView(view){
+  mainAgendaView=view==='calendar'?'calendar':'list';
+  const listView=$('mainAgendaListView'),calendarView=$('mainAgendaCalendarView');
+  const listButton=$('mainAgendaListViewBtn'),calendarButton=$('mainAgendaCalendarViewBtn');
+  if(listView)listView.classList.toggle('hidden',mainAgendaView!=='list');
+  if(calendarView)calendarView.classList.toggle('hidden',mainAgendaView!=='calendar');
+  if(listButton){listButton.classList.toggle('active',mainAgendaView==='list');listButton.setAttribute('aria-pressed',mainAgendaView==='list'?'true':'false');}
+  if(calendarButton){calendarButton.classList.toggle('active',mainAgendaView==='calendar');calendarButton.setAttribute('aria-pressed',mainAgendaView==='calendar'?'true':'false');}
+  if(mainAgendaView==='list')renderAgenda();
+  else renderMainAgendaCalendar();
+}
 function changeMainAgendaMonth(delta){mainAgendaCalendarCursor.setMonth(mainAgendaCalendarCursor.getMonth()+delta);$('monthFilter').value=mainAgendaCalendarCursor.getFullYear()+'-'+String(mainAgendaCalendarCursor.getMonth()+1).padStart(2,'0');renderMainAgendaCalendar();}
 function goMainAgendaCalendarToday(){const now=new Date();mainAgendaCalendarCursor=new Date(now.getFullYear(),now.getMonth(),1);mainAgendaCalendarSelected=localDateISO();$('monthFilter').value=localMonthISO();renderMainAgendaCalendar();}
 function selectMainAgendaCalendarDay(day){mainAgendaCalendarSelected=day;renderMainAgendaCalendar();}
