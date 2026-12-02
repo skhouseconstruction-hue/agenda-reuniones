@@ -613,6 +613,38 @@ html body #appRedesignMain>#returnAgendaChooserBtn{
 }
 </style>
 <style id="startup-chooser-no-flash">/* Abrir directamente el inicio principal sin mostrar fugazmente el selector. */#agendaChooser{display:none}</style>
+<style id="professional-mobile-menu-v1">
+/* Menú lateral: orden visual y separación por secciones. Solo presentación. */
+#appRedesignSidebar{padding:18px 14px 20px}
+#appRedesignSidebar>.agenda-header{margin-bottom:14px;border-radius:15px}
+#appRedesignBrand{padding:5px 7px 15px;margin-bottom:13px;font-size:17px}
+#appAgendaSwitcher{gap:7px;padding-bottom:13px;margin-bottom:12px}
+#appAgendaSwitcher button{min-height:44px;border-radius:12px}
+#appRedesignNav{gap:4px}
+.redesign-nav-section{padding:13px 10px 5px;color:#8290a3;font-size:10px;font-weight:800;letter-spacing:.09em;line-height:1.2}
+.redesign-nav-section:first-child{padding-top:7px}
+.redesign-nav-btn{min-height:46px;padding:8px 10px;border-radius:12px;font-size:14px}
+.redesign-nav-btn:has(.redesign-nav-image){min-height:54px;gap:10px;padding:6px 9px}
+.redesign-nav-image{width:40px;height:40px;flex-basis:40px}
+#appRedesignSidebar .redesign-sidebar-footer{margin-top:16px;padding-top:12px}
+@media(max-width:680px){
+ #appRedesignSidebar{width:min(326px,88vw);padding:14px 13px max(18px,env(safe-area-inset-bottom))}
+ #appRedesignSidebar>.agenda-header{margin:0 0 12px;border-radius:14px}
+ #appRedesignSidebar>.agenda-header .header-profile{font-size:clamp(8px,2.3vw,10px)}
+ #appRedesignBrand{padding:4px 6px 12px;margin-bottom:10px;font-size:16px}
+ #appRedesignBrandMark{width:36px;height:36px}
+ #appAgendaSwitcher{gap:6px;padding:0 1px 11px;margin-bottom:9px}
+ #appAgendaSwitcher button{min-height:42px;padding:9px 10px;font-size:13px}
+ #appRedesignNav{gap:3px}
+ .redesign-nav-section{padding:11px 9px 4px;font-size:9px}
+ .redesign-nav-btn{min-height:42px;padding:7px 9px;font-size:13px;gap:9px}
+ .redesign-nav-btn:has(.redesign-nav-image){min-height:48px;padding:5px 8px;gap:9px}
+ .redesign-nav-image{width:36px;height:36px;flex-basis:36px}
+ #appRedesignSidebar .redesign-sidebar-footer{margin-top:12px;padding-top:10px}
+ /* El botón flotante duplicaba el acceso «Elegir otra agenda» del pie del menú. */
+ #appRedesignMain>#returnAgendaChooserBtn{display:none!important}
+}
+</style>
 </head>
 <body>
 <section id="agendaChooser" aria-label="Seleccionar agenda">
@@ -2707,6 +2739,18 @@ async function del(id){if(!confirm('¿Eliminar esta actividad?'))return;const pr
    const cards=[...document.querySelectorAll('#home .grid .card')];
    const hiddenMenuItems=new Set(['Discursos Especiales','Asamblea','Salidas a discursar','Informe de mes']);
    cards.forEach(card=>{const label=(card.innerText||card.textContent||'').trim().replace(/\s+/g,' ');if(!label)return;const key=label.split('\n')[0].trim();if(hiddenMenuItems.has(key)||key.startsWith('Informe de mes'))return;const image=card.querySelector('img.category-image, img');const menuIcon=image&&image.src?'image:'+image.src:(icons[key]||'•');addNav(key,menuIcon,()=>{if(key==='Mi organizador'){openMiOrganizer();}else if(key==='Mi servicio'){openServiceFromMenu();}else if(key==='Asignación'){openForm('Asignación');}else if(key==='Cartas y Anuncios'){openForm('Reunión');}else{card.click();}});});
+   // Encabezados visuales para separar el menú sin cambiar acciones ni destinos.
+   function addNavSectionBefore(label,title){
+     const target=[...nav.querySelectorAll('.redesign-nav-btn')].find(btn=>btn.dataset.label===label);
+     if(!target)return;
+     const heading=document.createElement('div');
+     heading.className='redesign-nav-section';
+     heading.textContent=title;
+     nav.insertBefore(heading,target);
+   }
+   addNavSectionBefore('Inicio','PRINCIPAL');
+   addNavSectionBefore('Mi organizador','ORGANIZACIÓN');
+   addNavSectionBefore('Cartas y Anuncios','RECURSOS Y ACTIVIDADES');
    const historyBtn=document.querySelector('#home button[onclick*="showPastHistory"]');if(historyBtn)addNav('Historial de fechas anteriores',icons['Historial de fechas anteriores'],()=>historyBtn.click());
    setActive(nav.querySelector('.redesign-nav-btn'));
  }
