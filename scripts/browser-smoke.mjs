@@ -66,6 +66,7 @@ try {
   }
   console.log('✓ Agenda personal: crear, editar, guardar, eliminar y verificar almacenamiento temporal.');
 
+  await page.locator('#appRedesignMenuToggle').click();
   await switcher.locator('[data-agenda-mode="main"]').click();
   await page.locator('#home').waitFor({ state: 'visible' });
   console.log('✓ Regreso a Mi Agenda desde el selector integrado.');
