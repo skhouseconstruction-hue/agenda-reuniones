@@ -56,7 +56,7 @@ try {
   await entry.waitFor({ state: 'visible' });
   await entry.getByRole('button', { name: /Editar/ }).click();
   await page.locator('#personalSubject').fill('PRUEBA AUTOMATIZADA E2E EDITADA');
-  await page.getByRole('button', { name: /Guardar/ }).click();
+  await page.locator('#personalAgendaFormCard button').filter({ hasText: 'Guardar' }).click();
   const edited = page.locator('#personalAgendaPreviews .personal-preview').filter({ hasText: 'PRUEBA AUTOMATIZADA E2E EDITADA' });
   await edited.waitFor({ state: 'visible' });
   page.once('dialog', dialog => dialog.accept());
