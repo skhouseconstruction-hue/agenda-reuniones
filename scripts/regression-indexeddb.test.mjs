@@ -63,7 +63,7 @@ function createIndexedDB() {
 }
 function contextFor(idb) {
   const context = { window: { indexedDB: idb }, indexedDB: idb, Promise, Error, queueMicrotask };
-  vm.runInNewContext('let dbPromise = null;' + storageFunctions + '\nthis.filePut=filePut; this.fileGet=fileGet; this.fileDelete=fileDelete; this.db=db;', context);
+  vm.runInNewContext("const DB='miAgendaLiteraturaFiles_v1', STORE='attachments'; let dbPromise = null;" + storageFunctions + '\nthis.filePut=filePut; this.fileGet=fileGet; this.fileDelete=fileDelete; this.db=db;', context);
   return context;
 }
 
