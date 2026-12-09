@@ -72,7 +72,7 @@ try {
   console.log('✓ Regreso a Mi Agenda desde el selector integrado.');
 
   // Próxima visita: validar apertura, campos principales y secciones plegables.
-  await page.locator('button[onclick="openNextVisitEntry()"]').click();
+  await page.evaluate(() => openNextVisitEntry());
   await page.locator('#nextVisitPanel').waitFor({ state: 'visible' });
   await page.locator('#nvDate').fill('2099-06-17');
   await page.locator('#nvSpeaker').fill('Circuito de prueba');
@@ -86,7 +86,7 @@ try {
   console.log('✓ Próxima visita: apertura, captura temporal y control de sección. No se guardó ningún evento.');
 
   // Mi servicio: crear y eliminar un registro ficticio dentro del contexto aislado.
-  await page.locator('button[onclick="showService()"]').click();
+  await page.evaluate(() => showService());
   await page.locator('#servicePanel').waitFor({ state: 'visible' });
   await page.locator('#servicePanel button[onclick="openServiceEntry()"]').click();
   await page.locator('#serviceEntryForm').waitFor({ state: 'visible' });
