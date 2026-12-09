@@ -47,11 +47,11 @@ try {
   await page.locator('#returnAgendaChooserBtn').click();
   await page.locator('.chooser-option').nth(0).click();
   await page.locator('#personalAgendaPanel').waitFor({ state: 'visible' });
-  await page.getByRole('button', { name: /Agregar/ }).first().click();
+  await page.locator('#personalAgendaPreviewCard button').filter({ hasText: 'Agregar' }).first().click();
   await page.locator('#personalSubject').fill('PRUEBA AUTOMATIZADA E2E');
   await page.locator('#personalName').fill('Registro ficticio');
   await page.locator('#personalDateTime').fill('2099-06-15T10:30');
-  await page.getByRole('button', { name: /Guardar/ }).click();
+  await page.locator('#personalAgendaFormCard button').filter({ hasText: 'Guardar' }).click();
   const entry = page.locator('#personalAgendaPreviews .personal-preview').filter({ hasText: 'PRUEBA AUTOMATIZADA E2E' });
   await entry.waitFor({ state: 'visible' });
   await entry.getByRole('button', { name: /Editar/ }).click();
