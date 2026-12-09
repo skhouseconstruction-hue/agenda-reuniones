@@ -71,6 +71,38 @@ try {
   await page.locator('#home').waitFor({ state: 'visible' });
   console.log('✓ Regreso a Mi Agenda desde el selector integrado.');
 
+  // Próxima visita: validar apertura, campos principales y secciones plegables.
+  await page.locator('button[onclick="openNextVisitEntry()"]').click();
+  await page.locator('#nextVisitPanel').waitFor({ state: 'visible' });
+  await page.locator('#nvDate').fill('2099-06-17');
+  await page.locator('#nvSpeaker').fill('Circuito de prueba');
+  await page.locator('#nvWeekSpeech').fill('Tema ficticio para prueba');
+  await page.locator('#nvArrangementsSection .nv-section-head').click();
+  if (await page.locator('#nvArrangementsSection .nv-section-body').isVisible()) {
+    throw new Error('La sección de arreglos de Próxima visita no se plegó.');
+  }
+  await page.locator('#nextVisitPanel button[onclick="goHome()"]').click();
+  await page.locator('#home').waitFor({ state: 'visible' });
+  console.log('✓ Próxima visita: apertura, captura temporal y control de sección. No se guardó ningún evento.');
+
+  // Mi servicio: crear y eliminar un registro ficticio dentro del contexto aislado.
+  await page.locator('button[onclick="showService()"]').click();
+  await page.locator('#servicePanel').waitFor({ state: 'visible' });
+  await page.locator('#servicePanel button[onclick="openServiceEntry()"]').click();
+  await page.locator('#serviceEntryForm').waitFor({ state: 'visible' });
+  await page.locator('#serviceType').selectOption('Horas de servicio');
+  await page.locator('#serviceDate').fill('2099-06-18');
+  await page.locator('#serviceHours').fill('1.5');
+  page.once('dialog', dialog => dialog.accept());
+  await page.locator('#serviceSaveButton').click();
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('mi_agenda_servicio_v1') || '[]').some(item => item.date === '2099-06-18' && Number(item.hours) === 1.5));
+  const serviceId = await page.evaluate(() => JSON.parse(localStorage.getItem('mi_agenda_servicio_v1') || '[]').find(item => item.date === '2099-06-18')?.id);
+  if (!serviceId) throw new Error('No se encontró el registro ficticio de Mi servicio.');
+  page.once('dialog', dialog => dialog.accept());
+  await page.evaluate(id => deleteServiceRecord(id), serviceId);
+  await page.waitForFunction(() => !JSON.parse(localStorage.getItem('mi_agenda_servicio_v1') || '[]').some(item => item.date === '2099-06-18'));
+  console.log('✓ Mi servicio: crear, guardar y eliminar registro ficticio con almacenamiento temporal.');
+
   if (pageErrors.length) throw new Error('Errores JavaScript en navegador: ' + pageErrors.join(' | '));
   console.log('✓ Sin errores JavaScript no controlados en los flujos probados.');
   await context.close();
