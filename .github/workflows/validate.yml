@@ -1,0 +1,24 @@
+name: Validación de estabilidad
+
+on:
+  push:
+    branches: [main, "stabilizacion/**"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Revisar estructura y sintaxis
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+      - name: Preparar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validar archivos de la aplicación
+        run: node scripts/validate.mjs
