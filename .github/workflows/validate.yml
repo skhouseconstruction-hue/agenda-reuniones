@@ -22,3 +22,5 @@ jobs:
           node-version: 22
       - name: Validar archivos de la aplicación
         run: node scripts/validate.mjs
+      - name: Probar guardado y recuperación con datos simulados
+        run: node --test scripts/regression-storage.test.mjs
