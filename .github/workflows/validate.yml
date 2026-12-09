@@ -28,3 +28,10 @@ jobs:
         run: node --test scripts/regression-indexeddb.test.mjs
       - name: Probar respaldos de servicio, estudios y agenda
         run: node --test scripts/regression-module-storage.test.mjs
+
+      - name: Instalar Playwright para pruebas de navegador
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Probar flujos reales en Chromium aislado
+        run: node scripts/browser-smoke.mjs
