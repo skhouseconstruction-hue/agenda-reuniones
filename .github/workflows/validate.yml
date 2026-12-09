@@ -26,3 +26,5 @@ jobs:
         run: node --test scripts/regression-storage.test.mjs
       - name: Probar archivos adjuntos con IndexedDB simulado
         run: node --test scripts/regression-indexeddb.test.mjs
+      - name: Probar respaldos de servicio, estudios y agenda
+        run: node --test scripts/regression-module-storage.test.mjs
