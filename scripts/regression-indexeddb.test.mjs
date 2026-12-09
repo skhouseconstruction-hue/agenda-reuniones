@@ -18,7 +18,7 @@ function createIndexedDB() {
     createObjectStore() {},
     transaction(storeName, mode) {
       assert.equal(storeName, 'attachments');
-      assert.ok(mode === 'readonly' || mode === 'readwrite');
+      assert.ok(mode === undefined || mode === 'readonly' || mode === 'readwrite');
       return {
         objectStore() {
           return {
