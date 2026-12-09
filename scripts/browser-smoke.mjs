@@ -24,28 +24,26 @@ let browser;
 try {
   browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 844 } });
+  // Datos y almacenamiento pertenecen exclusivamente a este contexto efímero.
   await context.route('https://**/*', route => route.abort());
   const page = await context.newPage();
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error.message));
-  await page.goto('http://127.0.0.1:4173/', { waitUntil: 'domcontentloaded' });
-  await page.locator('#agendaChooser').waitFor({ state: 'visible' });
+  await page.goto('http://127.0.0.1:4173/', { waitUntil: 'load' });
 
-  // Flujo principal: selector, vista previa y cambio de lista a calendario.
-  await page.locator('.chooser-option').nth(1).click();
-  await page.locator('#mainAgendaPreviewScreen').waitFor({ state: 'visible' });
-  await page.locator('#mainAgendaPreviewMonthBtn').click();
-  if (await page.locator('#mainAgendaPreviewCalendarView').evaluate(el => el.classList.contains('hidden'))) {
-    throw new Error('La vista calendario de la vista previa no se abrió.');
-  }
-  await page.locator('#mainAgendaPreviewListBtn').click();
-  await page.getByRole('button', { name: 'Entrar a Mi Agenda' }).click();
+  // La versión actual entra directamente a Mi Agenda; el selector inicial está
+  // deliberadamente oculto por startup-chooser-no-flash.
+  await page.locator('.app').waitFor({ state: 'visible' });
   await page.locator('#home').waitFor({ state: 'visible' });
-  console.log('✓ Flujo principal: selector, vista previa, calendario y entrada a Mi Agenda.');
+  if (await page.locator('#agendaChooser').isVisible()) {
+    throw new Error('El selector inicial no debería mostrarse en la entrada directa actual.');
+  }
+  console.log('✓ Inicio actual: entrada directa a Mi Agenda y pantalla Inicio visible.');
 
-  // Flujo Agenda personal: crear, editar y eliminar un registro ficticio dentro del perfil temporal.
-  await page.locator('#returnAgendaChooserBtn').click();
-  await page.locator('.chooser-option').nth(0).click();
+  // Cambiar al módulo Agenda personal desde el selector integrado del menú lateral.
+  const switcher = page.locator('#appAgendaSwitcher');
+  await switcher.waitFor({ state: 'visible' });
+  await switcher.locator('[data-agenda-mode="personal"]').click();
   await page.locator('#personalAgendaPanel').waitFor({ state: 'visible' });
   await page.locator('#personalAgendaPreviewCard button').filter({ hasText: 'Agregar' }).first().click();
   await page.locator('#personalSubject').fill('PRUEBA AUTOMATIZADA E2E');
@@ -66,7 +64,11 @@ try {
   if (stored.some(item => String(item.subject || '').includes('PRUEBA AUTOMATIZADA E2E'))) {
     throw new Error('El registro ficticio permaneció en el almacenamiento temporal después de eliminarlo.');
   }
-  console.log('✓ Agenda personal: crear, editar, guardar, eliminar y verificar almacenamiento.');
+  console.log('✓ Agenda personal: crear, editar, guardar, eliminar y verificar almacenamiento temporal.');
+
+  await switcher.locator('[data-agenda-mode="main"]').click();
+  await page.locator('#home').waitFor({ state: 'visible' });
+  console.log('✓ Regreso a Mi Agenda desde el selector integrado.');
 
   if (pageErrors.length) throw new Error('Errores JavaScript en navegador: ' + pageErrors.join(' | '));
   console.log('✓ Sin errores JavaScript no controlados en los flujos probados.');
