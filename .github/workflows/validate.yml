@@ -24,3 +24,5 @@ jobs:
         run: node scripts/validate.mjs
       - name: Probar guardado y recuperación con datos simulados
         run: node --test scripts/regression-storage.test.mjs
+      - name: Probar archivos adjuntos con IndexedDB simulado
+        run: node --test scripts/regression-indexeddb.test.mjs
