@@ -44,6 +44,21 @@ export function createAgendaSyncAdapter({ client, organizationId }) {
       return unwrap(query);
     },
 
+    async pullChanges({ afterId = 0, limit = 500 } = {}) {
+      if (!Number.isSafeInteger(afterId) || afterId < 0) {
+        throw new RangeError('afterId must be a non-negative safe integer.');
+      }
+      if (!Number.isInteger(limit) || limit < 1 || limit > 1000) {
+        throw new RangeError('limit must be an integer between 1 and 1000.');
+      }
+      return unwrap(client.from('sync_changes')
+        .select('id, organization_id, module_key, record_key, operation, record_version, changed_at')
+        .eq('organization_id', orgId)
+        .gt('id', afterId)
+        .order('id', { ascending: true })
+        .limit(limit));
+    },
+
     async saveRecord(moduleKey, recordKey, data) {
       const key = requireText(moduleKey, 'moduleKey');
       const record = requireText(recordKey, 'recordKey');
