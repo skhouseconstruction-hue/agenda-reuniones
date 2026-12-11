@@ -76,8 +76,8 @@ async function route(request, env) {
     const expectedHash = await sha256(env.ADMIN_BOOTSTRAP_TOKEN);
     const suppliedHash = await sha256(supplied);
     if (expectedHash !== suppliedHash) return fail("Secreto administrativo incorrecto.", 401);
-    const count = await env.DB.prepare("SELECT COUNT(*) AS total FROM users").first();
-    if (Number(count?.total || 0) !== 0) return fail("El administrador inicial ya fue creado.", 409);
+    const state = await env.DB.prepare("SELECT consumed FROM bootstrap_state WHERE id=1").first();
+    if (!state || Number(state.consumed) !== 0) return fail("El administrador inicial ya fue creado o el alta no está preparada.", 409);
     const body = await readJson(request);
     const email = String(body.email || "").trim().toLowerCase();
     const displayName = String(body.display_name || "").trim();
@@ -86,11 +86,13 @@ async function route(request, env) {
     const { salt, hash } = await passwordHash(password);
     const userId = crypto.randomUUID();
     const orgId = crypto.randomUUID();
-    await env.DB.batch([
+    const setupResults = await env.DB.batch([
+      env.DB.prepare("UPDATE bootstrap_state SET consumed=1, consumed_at=unixepoch() WHERE id=1 AND consumed=0"),
       env.DB.prepare("INSERT INTO organizations (id,name,created_at) VALUES (?,?,unixepoch())").bind(orgId, "Organización principal"),
       env.DB.prepare("INSERT INTO users (id,email,display_name,password_salt,password_hash,active,created_at) VALUES (?,?,?,?,?,1,unixepoch())").bind(userId, email, displayName, salt, hash),
       env.DB.prepare("INSERT INTO memberships (organization_id,user_id,role,created_at) VALUES (?,?, 'admin',unixepoch())").bind(orgId, userId)
     ]);
+    if (!setupResults?.[0]?.meta?.changes) return fail("El administrador inicial ya fue creado.", 409);
     return json({ ok: true, user: { email, display_name: displayName }, message: "Administrador inicial creado. Retira inmediatamente ADMIN_BOOTSTRAP_TOKEN y deshabilita el alta inicial." }, 201);
   }
   if (request.method === "POST" && path === "/api/login") {
@@ -143,10 +145,13 @@ async function route(request, env) {
     const payload = deleted ? "{}" : JSON.stringify(body.data);
     if (!deleted && (body.data === undefined || payload.length > MAX_BODY_BYTES)) return fail("Falta el contenido del registro o supera el límite.");
     const now = Math.floor(Date.now() / 1000);
-    const write = await env.DB.prepare("INSERT INTO sync_records (organization_id,module,record_id,payload,version,updated_at,deleted,updated_by) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(organization_id,module,record_id) DO UPDATE SET payload=excluded.payload,version=excluded.version,updated_at=excluded.updated_at,deleted=excluded.deleted,updated_by=excluded.updated_by WHERE sync_records.version=?")
-      .bind(user.organization_id, moduleName, recordId, payload, nextVersion, now, deleted, user.user_id, expectedVersion).run();
-    if (!write.meta?.changes) return json({ ok: false, error: "Conflicto de versión. Actualiza el registro antes de volver a guardar." }, 409);
-    await env.DB.prepare("INSERT INTO change_log (organization_id,module,record_id,version,changed_at,changed_by,operation) VALUES (?,?,?,?,?,?,?)").bind(user.organization_id, moduleName, recordId, nextVersion, now, user.user_id, deleted ? "delete" : "upsert").run();
+    const writeResults = await env.DB.batch([
+      env.DB.prepare("INSERT INTO sync_records (organization_id,module,record_id,payload,version,updated_at,deleted,updated_by) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(organization_id,module,record_id) DO UPDATE SET payload=excluded.payload,version=excluded.version,updated_at=excluded.updated_at,deleted=excluded.deleted,updated_by=excluded.updated_by WHERE sync_records.version=?")
+        .bind(user.organization_id, moduleName, recordId, payload, nextVersion, now, deleted, user.user_id, expectedVersion),
+      env.DB.prepare("INSERT INTO change_log (organization_id,module,record_id,version,changed_at,changed_by,operation) SELECT ?,?,?,?,?,?,? WHERE changes() > 0")
+        .bind(user.organization_id, moduleName, recordId, nextVersion, now, user.user_id, deleted ? "delete" : "upsert")
+    ]);
+    if (!writeResults?.[0]?.meta?.changes) return json({ ok: false, error: "Conflicto de versión. Actualiza el registro antes de volver a guardar." }, 409);
     return json({ ok: true, id: recordId, version: nextVersion, updatedAt: now });
   }
   return fail("Ruta no encontrada.", 404);
