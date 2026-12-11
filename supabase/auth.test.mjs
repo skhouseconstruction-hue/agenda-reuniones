@@ -44,11 +44,12 @@ function makeClient() {
   return { client, calls, emit: (...args) => listener?.(...args) };
 }
 
-test('sign in normalizes email and returns the Supabase session', async () => {
+test('sign in normalizes email and returns the authenticated user', async () => {
   const { client, calls } = makeClient();
   const auth = createAgendaAuth({ client });
   const result = await auth.signIn(' PERSON@EXAMPLE.COM ', 'password');
   assert.equal(result.user.id, 'u1');
+  assert.equal(Object.hasOwn(result, 'session'), false);
   assert.equal(calls[0][1].email, 'person@example.com');
   assert.equal(calls[0][1].password, 'password');
 });
@@ -66,6 +67,7 @@ test('restores the current session without copying tokens into app storage', asy
   const auth = createAgendaAuth({ client });
   const result = await auth.restoreSession();
   assert.equal(result.user.id, 'u1');
+  assert.equal(Object.hasOwn(result, 'session'), false);
 });
 
 test('forwards auth state changes and exposes unsubscribe', () => {
@@ -76,6 +78,7 @@ test('forwards auth state changes and exposes unsubscribe', () => {
   emit('SIGNED_IN', { user: { id: 'u1' } });
   assert.equal(received.event, 'SIGNED_IN');
   assert.equal(received.user.id, 'u1');
+  assert.equal(Object.hasOwn(received, 'session'), false);
   subscription.unsubscribe();
   assert.equal(calls.at(-1)[0], 'unsubscribe');
 });
