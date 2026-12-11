@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createAgendaAuth } from './auth.js';
+import { createAgendaAuth } from './auth.mjs';
 
 function makeClient() {
   const calls = [];
