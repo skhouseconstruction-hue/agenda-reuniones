@@ -40,7 +40,7 @@ const requiredWriteTests = [
   'can delete a record',
   'cannot delete a record'
 ];
-if (!tests.includes('select plan(21);') || !tests.includes('has_table_privilege') ||
+if (!tests.includes('select plan(22);') || !tests.includes('has_table_privilege') ||
     requiredWriteTests.some((phrase) => !tests.toLowerCase().includes(phrase.toLowerCase()))) {
   throw new Error('Supabase database contract tests are incomplete.');
 }
