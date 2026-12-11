@@ -22,10 +22,28 @@ export function createAgendaSyncAdapter({ client, organizationId }) {
     return value.trim();
   }
 
+  function requireData(data) {
+    if (data === null || typeof data !== 'object' || Array.isArray(data)) {
+      throw new TypeError('data must be a JSON object.');
+    }
+  }
+
   async function unwrap(query) {
     const { data, error } = await query;
     if (error) throw error;
     return data;
+  }
+
+  function recordPayload(moduleKey, recordKey, data) {
+    const key = requireText(moduleKey, 'moduleKey');
+    const record = requireText(recordKey, 'recordKey');
+    requireData(data);
+    return {
+      organization_id: orgId,
+      module_key: key,
+      record_key: record,
+      data
+    };
   }
 
   return Object.freeze({
@@ -59,19 +77,24 @@ export function createAgendaSyncAdapter({ client, organizationId }) {
         .limit(limit));
     },
 
-    async saveRecord(moduleKey, recordKey, data) {
-      const key = requireText(moduleKey, 'moduleKey');
-      const record = requireText(recordKey, 'recordKey');
-      if (data === null || typeof data !== 'object' || Array.isArray(data)) {
-        throw new TypeError('data must be a JSON object.');
-      }
+    // INSERT only: requires can_create, never silently falls back to UPDATE.
+    async createRecord(moduleKey, recordKey, data) {
+      const payload = recordPayload(moduleKey, recordKey, data);
       return unwrap(client.from('app_records')
-        .upsert({
-          organization_id: orgId,
-          module_key: key,
-          record_key: record,
-          data
-        }, { onConflict: 'organization_id,module_key,record_key' })
+        .insert(payload)
+        .select('id, organization_id, module_key, record_key, data, version, updated_at')
+        .single());
+    },
+
+    // UPDATE only: requires can_update and cannot create a missing record.
+    async updateRecord(moduleKey, recordKey, data) {
+      const payload = recordPayload(moduleKey, recordKey, data);
+      const { organization_id, module_key, record_key, data: recordData } = payload;
+      return unwrap(client.from('app_records')
+        .update({ data: recordData })
+        .eq('organization_id', organization_id)
+        .eq('module_key', module_key)
+        .eq('record_key', record_key)
         .select('id, organization_id, module_key, record_key, data, version, updated_at')
         .single());
     },
