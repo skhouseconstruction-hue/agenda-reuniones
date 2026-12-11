@@ -17,7 +17,8 @@ const required = [
   'create policy app_records_insert_by_module_privilege',
   'create policy app_records_update_by_module_privilege',
   'create policy app_records_delete_by_module_privilege',
-  'alter publication supabase_realtime add table public.app_records'
+  'alter publication supabase_realtime add table public.app_records',
+  'alter publication supabase_realtime add table public.sync_changes'
 ];
 
 for (const token of required) {
@@ -53,6 +54,8 @@ for (const token of [
   'removeRecord',
   'subscribeModule',
   "from('app_records')",
+  "from('sync_changes')",
+  "table: 'sync_changes'",
   "filter: 'organization_id=eq.' + orgId"
 ]) {
   if (!adapter.includes(token)) {
