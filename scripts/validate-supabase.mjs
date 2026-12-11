@@ -6,6 +6,7 @@ const tests = readFileSync('supabase/tests/foundation_contract.test.sql', 'utf8'
 const adapter = readFileSync('supabase/adapter.js', 'utf8');
 const auth = readFileSync('supabase/auth.mjs', 'utf8');
 const authTests = readFileSync('supabase/auth.test.mjs', 'utf8');
+const adapterTests = readFileSync('supabase/adapter.test.mjs', 'utf8');
 
 const required = [
   'create table if not exists public.organizations',
@@ -54,7 +55,8 @@ for (const token of [
   'createAgendaSyncAdapter',
   'pullModule',
   'pullChanges',
-  'saveRecord',
+  'createRecord',
+  'updateRecord',
   'removeRecord',
   'subscribeModule',
   "from('app_records')",
@@ -65,6 +67,11 @@ for (const token of [
   if (!adapter.includes(token)) {
     throw new Error(`Supabase adapter is missing required isolated capability: ${token}`);
   }
+}
+if (!adapterTests.includes('createRecord performs INSERT only') ||
+    !adapterTests.includes('updateRecord performs UPDATE only') ||
+    !adapterTests.includes('permission errors are returned')) {
+  throw new Error('Adapter tests must prove independent INSERT/UPDATE permissions and RLS error propagation.');
 }
 if (/service_role/i.test(adapter)) {
   throw new Error('The browser adapter must never contain a service_role key.');
