@@ -1,6 +1,6 @@
 begin;
 
-select plan(25);
+select plan(27);
 
 select has_table('public', 'organizations', 'organizations table exists');
 select has_table('public', 'profiles', 'profiles table exists');
@@ -46,6 +46,18 @@ select ok(
 select ok(
   has_function_privilege('authenticated', 'public.has_module_permission(uuid,text,text)', 'EXECUTE'),
   'authenticated policies can call the permission helper'
+);
+
+select ok(
+  not has_function_privilege('anon', 'public.capture_sync_change()', 'EXECUTE')
+  and not has_function_privilege('authenticated', 'public.capture_sync_change()', 'EXECUTE'),
+  'sync trigger function cannot be invoked through the Data API'
+);
+
+select ok(
+  not has_function_privilege('anon', 'public.create_profile_for_auth_user()', 'EXECUTE')
+  and not has_function_privilege('authenticated', 'public.create_profile_for_auth_user()', 'EXECUTE'),
+  'auth profile trigger function cannot be invoked through the Data API'
 );
 
 select ok(
