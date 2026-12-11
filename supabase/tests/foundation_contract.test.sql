@@ -104,14 +104,8 @@ select is(
   'a volunteer can see their own organization only'
 );
 
-reset role;
-
--- Switch back to the test owner to seed the authorized create fixture.
 insert into public.app_records (organization_id, module_key, record_key, data)
 values ('20000000-0000-4000-8000-000000000001', 'events', 'created-event', '{}'::jsonb);
-
-set local role authenticated;
-select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
 
 select is(
   (select count(*)::integer from public.app_records where module_key = 'events' and record_key = 'created-event'),
