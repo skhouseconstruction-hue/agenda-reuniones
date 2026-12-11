@@ -130,42 +130,25 @@ async function savePrivileges(card) {
   const saveButton = card.querySelector('[data-save]');
   saveButton.disabled = true;
   try {
-    for (const module of MODULES) {
-      const values = {};
-      for (const action of ACTIONS) {
-        values[action.key] = Boolean(card.querySelector(`[data-module="${module.key}"][data-action="${action.key}"]`)?.checked);
-      }
-      const any = Object.values(values).some(Boolean);
-      const query = client.from('member_privileges').delete()
-        .eq('organization_id', organizationId).eq('user_id', userId).eq('module_key', module.key);
-      if (any) {
-        const { error } = await client.from('member_privileges').upsert({
-          organization_id: organizationId, user_id: userId, module_key: module.key, ...values
-        }, { onConflict: 'organization_id,user_id,module_key' });
-        if (error) throw error;
-      } else {
-        const { error } = await query;
-        if (error) throw error;
-      }
-    }
-    for (const privilege of FUNCTION_PRIVILEGES) {
-      const checked = Boolean(card.querySelector(`[data-function="${privilege.key}"]`)?.checked);
-      let result;
-      if (checked) {
-        result = await client.from('member_function_privileges').upsert({
-          organization_id: organizationId, user_id: userId, privilege_key: privilege.key
-        }, { onConflict: 'organization_id,user_id,privilege_key' });
-      } else {
-        result = await client.from('member_function_privileges').delete()
-          .eq('organization_id', organizationId).eq('user_id', userId)
-          .eq('privilege_key', privilege.key);
-      }
-      if (result.error) throw result.error;
-    }
-    show('Privilegios guardados correctamente.', 'ok');
+    const readModule = (moduleKey) => Object.fromEntries(
+      ACTIONS.map((action) => [
+        action.key,
+        Boolean(card.querySelector(`[data-module="${moduleKey}"][data-action="${action.key}"]`)?.checked)
+      ])
+    );
+    const hombreClave = Boolean(card.querySelector('[data-function="hombre_clave"]')?.checked);
+    const { error } = await client.rpc('save_member_privileges', {
+      p_organization_id: organizationId,
+      p_user_id: userId,
+      p_agenda: readModule('agenda'),
+      p_next_visit: readModule('next_visit'),
+      p_hombre_clave: hombreClave
+    });
+    if (error) throw error;
+    show('Todos los privilegios se guardaron en una sola operación.', 'ok');
     await load();
   } catch (error) {
-    show('No se pudieron guardar todos los cambios. Revisa los permisos; no se omiten errores de RLS. ' +
+    show('No se guardaron los cambios. La operación es atómica: si falla, no se aplica ningún cambio. ' +
       String(error?.message || ''), 'error');
   } finally {
     saveButton.disabled = false;
