@@ -81,7 +81,7 @@ try {
   if (await page.locator('#nvArrangementsSection .nv-section-body').isVisible()) {
     throw new Error('La sección de arreglos de Próxima visita no se plegó.');
   }
-  await page.locator('#nextVisitPanel button[onclick="goHome()"]').click();
+  await page.locator('#nextVisitPanel').getByRole('button', { name: 'CANCELAR' }).click();
   await page.locator('#home').waitFor({ state: 'visible' });
   console.log('✓ Próxima visita: apertura, captura temporal y control de sección. No se guardó ningún evento.');
 
