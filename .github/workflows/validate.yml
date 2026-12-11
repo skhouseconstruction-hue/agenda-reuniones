@@ -37,3 +37,20 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Probar flujos reales en Chromium aislado
         run: node scripts/browser-smoke.mjs
+
+  validate-supabase-db:
+    name: Probar migraciones y políticas PostgreSQL con Supabase local
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+      - name: Instalar Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Iniciar entorno Supabase local
+        run: supabase start
+      - name: Aplicar migraciones desde cero
+        run: supabase db reset
+      - name: Ejecutar pruebas pgTAP
+        run: supabase test db
