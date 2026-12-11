@@ -48,6 +48,7 @@ if (!tests.includes('select plan(22);') || !tests.includes('has_table_privilege'
 for (const token of [
   'createAgendaSyncAdapter',
   'pullModule',
+  'pullChanges',
   'saveRecord',
   'removeRecord',
   'subscribeModule',
