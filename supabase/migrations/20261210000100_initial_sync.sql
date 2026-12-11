@@ -232,7 +232,6 @@ grant select, insert, update, delete on public.organization_members to authentic
 grant select, insert, update, delete on public.member_privileges to authenticated;
 grant select, insert, update, delete on public.app_records to authenticated;
 grant select on public.sync_changes to authenticated;
-grant usage, select on sequence public.sync_changes_id_seq to authenticated;
 
 create policy organizations_read_for_members
   on public.organizations for select to authenticated
