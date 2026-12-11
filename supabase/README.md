@@ -21,25 +21,26 @@ The first organization and its first administrator must be provisioned by a trus
 After creating an Auth user in Supabase Dashboard, replace the placeholders below in the SQL Editor to create the organization and assign the first administrator. Run this only once in a new, empty Supabase project:
 
 ```sql
-with new_org as (
+do $bootstrap$
+declare
+  v_user_id uuid := 'REPLACE_WITH_AUTH_USER_UUID'::uuid;
+  v_org_id uuid;
+begin
   insert into public.organizations (name)
   values ('Agenda-Reuniones')
-  returning id
-)
-insert into public.organization_members (organization_id, user_id, status)
-select id, 'REPLACE_WITH_AUTH_USER_UUID'::uuid, 'active'
-from new_org;
+  returning id into v_org_id;
 
-insert into public.member_privileges (
-  organization_id, user_id, module_key,
-  can_view, can_create, can_update, can_delete, can_manage
-)
-select id, 'REPLACE_WITH_AUTH_USER_UUID'::uuid, '*',
-       true, true, true, true, true
-from public.organizations
-where name = 'Agenda-Reuniones'
-order by created_at desc
-limit 1;
+  insert into public.organization_members (organization_id, user_id, status)
+  values (v_org_id, v_user_id, 'active');
+
+  insert into public.member_privileges (
+    organization_id, user_id, module_key,
+    can_view, can_create, can_update, can_delete, can_manage
+  ) values (
+    v_org_id, v_user_id, '*', true, true, true, true, true
+  );
+end
+$bootstrap$;
 ```
 
 Use the exact Auth user UUID from Authentication > Users. Do not paste passwords or secret keys into this repository.
