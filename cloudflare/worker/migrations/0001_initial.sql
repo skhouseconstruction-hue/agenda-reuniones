@@ -1,6 +1,6 @@
 PRAGMA foreign_keys = ON;
 
-CREATE TABLE IF NOT EXISTS organizations (
+CREATE TABLE IF NOT EXISTS bootstrap_state (\n  id INTEGER PRIMARY KEY CHECK (id = 1),\n  consumed INTEGER NOT NULL DEFAULT 0 CHECK (consumed IN (0,1)),\n  consumed_at INTEGER\n);\nINSERT OR IGNORE INTO bootstrap_state (id, consumed) VALUES (1, 0);\n\nCREATE TABLE IF NOT EXISTS organizations (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
   created_at INTEGER NOT NULL
