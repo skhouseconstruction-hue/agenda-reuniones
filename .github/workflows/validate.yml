@@ -29,7 +29,9 @@ jobs:
       - name: Probar respaldos de servicio, estudios y agenda
         run: node --test scripts/regression-module-storage.test.mjs
 
-      - name: Validar base de Supabase aislada\n        run: node scripts/validate-supabase.mjs\n      - name: Instalar Playwright para pruebas de navegador
+      - name: Validar base de Supabase aislada
+        run: node scripts/validate-supabase.mjs
+      - name: Instalar Playwright para pruebas de navegador
         run: |
           npm install --no-save playwright
           npx playwright install --with-deps chromium
