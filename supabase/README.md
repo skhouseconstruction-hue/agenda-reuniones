@@ -60,6 +60,10 @@ Do not run `supabase db push --linked` or apply this migration to a production p
 3. backups and a rollback plan exist;
 4. the app adapter and local-data import have been implemented and tested separately.
 
+## Isolated authentication adapter (not connected to the app)
+
+`supabase/auth.mjs` exports `createAgendaAuth({ client })`. It prepares password sign-in, SDK session restoration, auth-state subscription/unsubscription, local-device sign-out, and listing active organization memberships through RLS. Supabase JS owns session persistence and token refresh; the app must not copy tokens into its own storage. The module is not imported by the current app. Account creation/invitations and password-reset redirect UX remain unimplemented and must be designed before production use. Automated mock tests run with `node --test supabase/auth.test.mjs`.
+
 ## Isolated client adapter (not connected to the app)
 
 `supabase/adapter.js` exports `createAgendaSyncAdapter({ client, organizationId })`. It expects an already configured Supabase JS client using only the public publishable/anon key. It provides:
