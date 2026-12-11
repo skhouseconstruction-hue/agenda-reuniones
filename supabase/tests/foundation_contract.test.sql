@@ -1,6 +1,6 @@
 begin;
 
-select plan(15);
+select plan(21);
 
 select has_table('public', 'organizations', 'organizations table exists');
 select has_table('public', 'profiles', 'profiles table exists');
@@ -102,6 +102,74 @@ select is(
   (select count(*)::integer from public.organizations),
   1,
   'a volunteer can see their own organization only'
+);
+
+reset role;
+
+-- Switch back to the test owner to seed the authorized create fixture.
+insert into public.app_records (organization_id, module_key, record_key, data)
+values ('20000000-0000-4000-8000-000000000001', 'events', 'created-event', '{}'::jsonb);
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
+
+select is(
+  (select count(*)::integer from public.app_records where module_key = 'events' and record_key = 'created-event'),
+  1,
+  'a volunteer can create a record in an authorized module'
+);
+
+select throws_ok(
+  $insert into public.app_records (organization_id, module_key, record_key, data)
+    values ('20000000-0000-4000-8000-000000000001', 'volunteers', 'forbidden-create', '{}'::jsonb)$,
+  '42501',
+  'a volunteer cannot create a record without the module privilege'
+);
+
+update public.app_records
+set data = '{"title":"Updated"}'::jsonb
+where organization_id = '20000000-0000-4000-8000-000000000001'
+  and module_key = 'events'
+  and record_key = 'visible-event';
+
+select is(
+  (select data ->> 'title' from public.app_records where module_key = 'events' and record_key = 'visible-event'),
+  'Updated',
+  'a volunteer can update a record in an authorized module'
+);
+
+update public.app_records
+set data = '{"name":"Should not change"}'::jsonb
+where organization_id = '20000000-0000-4000-8000-000000000001'
+  and module_key = 'volunteers'
+  and record_key = 'hidden-volunteer';
+
+select is(
+  (select data ->> 'name' from public.app_records where module_key = 'volunteers' and record_key = 'hidden-volunteer'),
+  null,
+  'a volunteer cannot update a record without the module privilege'
+);
+
+delete from public.app_records
+where organization_id = '20000000-0000-4000-8000-000000000001'
+  and module_key = 'events'
+  and record_key = 'created-event';
+
+select is(
+  (select count(*)::integer from public.app_records where module_key = 'events' and record_key = 'created-event'),
+  0,
+  'a volunteer can delete a record in an authorized module'
+);
+
+delete from public.app_records
+where organization_id = '20000000-0000-4000-8000-000000000001'
+  and module_key = 'volunteers'
+  and record_key = 'hidden-volunteer';
+
+select is(
+  (select count(*)::integer from public.app_records where module_key = 'volunteers' and record_key = 'hidden-volunteer'),
+  1,
+  'a volunteer cannot delete a record without the module privilege'
 );
 
 reset role;
