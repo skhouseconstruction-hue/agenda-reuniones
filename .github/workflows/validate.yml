@@ -49,9 +49,9 @@ jobs:
       - name: Descargar código
         uses: actions/checkout@v4
       - name: Instalar Supabase CLI
-        uses: supabase/setup-cli@v1
+        uses: supabase/setup-cli@v3
         with:
-          version: latest
+          version: 3.6.0
       - name: Iniciar entorno Supabase local
         run: supabase start
       - name: Aplicar migraciones desde cero
