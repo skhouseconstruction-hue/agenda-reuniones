@@ -59,15 +59,27 @@ Do not run `supabase db push --linked` or apply this migration to a production p
 3. backups and a rollback plan exist;
 4. the app adapter and local-data import have been implemented and tested separately.
 
+## Isolated client adapter (not connected to the app)
+
+`supabase/adapter.js` exports `createAgendaSyncAdapter({ client, organizationId })`. It expects an already configured Supabase JS client using only the public publishable/anon key. It provides:
+
+- `pullModule(moduleKey, { since, limit })` for bounded reads.
+- `saveRecord(moduleKey, recordKey, data)` for an upsert.
+- `removeRecord(moduleKey, recordKey)` for deletion.
+- `subscribeModule(moduleKey, onChange, channelName)` for Realtime notifications.
+- `unsubscribe(subscription)` for cleanup.
+
+The adapter is deliberately not imported by `index.html` or any current application entry point. It does not create a client, manage credentials, migrate local data, or bypass RLS. Every read/write is scoped to the supplied organization ID, but the database policies—not this client-side filter—are the security boundary. The application must authenticate first and must not allow an untrusted user to choose an arbitrary organization ID.
+
 ## Still to implement
 
-- A client adapter using the public publishable/anon key and the official Supabase JS client.
+- Integrate the isolated `supabase/adapter.js` module after authentication, organization selection, and data-shape mapping are reviewed.
 - Login, logout, session restoration, organization selection, and invitation flow.
 - Mapping each existing Agenda-Reuniones module and its current local data shape to stable module keys.
 - Conflict handling and safe incremental pull/push using `sync_changes`.
 - A one-time, idempotent import with backup and per-record reconciliation.
 - Private Storage buckets and file policies for IndexedDB attachments.
 - Volunteer/turn assignment rules and fine-grained privilege mapping.
-- Automated pgTAP RLS allow/deny tests, browser regression tests, and load tests.
+- Automated pgTAP RLS allow/deny tests for read/create/update/delete, browser regression tests, and load tests.
 
 The current schema is a foundation, not a production-ready deployment. No claim is made that it has passed remote or concurrent-load testing.
