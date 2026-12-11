@@ -131,6 +131,7 @@ select throws_ok(
   $sql$insert into public.app_records (organization_id, module_key, record_key, data)
     values ('20000000-0000-4000-8000-000000000001', 'volunteers', 'forbidden-create', '{}'::jsonb)$sql$,
   '42501',
+  'new row violates row-level security policy for table "app_records"',
   'a volunteer cannot create a record without the module privilege'
 );
 
@@ -174,12 +175,13 @@ where organization_id = '20000000-0000-4000-8000-000000000001'
   and module_key = 'volunteers'
   and record_key = 'hidden-volunteer';
 
+reset role;
+
 select is(
   (select count(*)::integer from public.app_records where module_key = 'volunteers' and record_key = 'hidden-volunteer'),
   1,
   'a volunteer cannot delete a record without the module privilege'
 );
 
-reset role;
 select * from finish();
 rollback;
