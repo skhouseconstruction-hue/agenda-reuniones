@@ -31,7 +31,7 @@ if (/service_role\s*[:=]\s*['"][^'"]+['"]/i.test(readme)) {
 if (!readme.includes('localStorage') || !readme.includes('IndexedDB')) {
   throw new Error('README must document preservation of current local storage.');
 }
-if (!tests.includes('select plan(12);') || !tests.includes('has_table_privilege')) {
+if (!tests.includes('select plan(15);') || !tests.includes('has_table_privilege')) {
   throw new Error('Supabase database contract tests are incomplete.');
 }
 
