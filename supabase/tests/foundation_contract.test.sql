@@ -1,6 +1,6 @@
 begin;
 
-select plan(12);
+select plan(15);
 
 select has_table('public', 'organizations', 'organizations table exists');
 select has_table('public', 'profiles', 'profiles table exists');
@@ -48,5 +48,62 @@ select ok(
   'record updates are protected by a module privilege policy'
 );
 
+-- Behavioral RLS checks: a signed-in volunteer sees only modules explicitly
+-- granted on their volunteer privilege record.
+insert into auth.users (
+  id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at
+) values (
+  '10000000-0000-4000-8000-000000000001',
+  'authenticated', 'authenticated', 'rls-volunteer@example.invalid', '',
+  now(), '{"provider":"email","providers":["email"]}'::jsonb,
+  '{"display_name":"RLS Test Volunteer"}'::jsonb, now(), now()
+);
+
+insert into public.organizations (id, name)
+values ('20000000-0000-4000-8000-000000000001', 'RLS Test Organization');
+
+insert into public.organization_members (organization_id, user_id, status)
+values (
+  '20000000-0000-4000-8000-000000000001',
+  '10000000-0000-4000-8000-000000000001',
+  'active'
+);
+
+insert into public.member_privileges (
+  organization_id, user_id, module_key, can_view
+) values (
+  '20000000-0000-4000-8000-000000000001',
+  '10000000-0000-4000-8000-000000000001',
+  'events', true
+);
+
+insert into public.app_records (organization_id, module_key, record_key, data)
+values
+  ('20000000-0000-4000-8000-000000000001', 'events', 'visible-event', '{"title":"Visible"}'),
+  ('20000000-0000-4000-8000-000000000001', 'volunteers', 'hidden-volunteer', '{"name":"Hidden"}');
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
+
+select is(
+  (select count(*)::integer from public.app_records),
+  1,
+  'a volunteer can read the module explicitly granted to them'
+);
+
+select is(
+  (select count(*)::integer from public.app_records where module_key = 'volunteers'),
+  0,
+  'a volunteer cannot read a module without the matching privilege'
+);
+
+select is(
+  (select count(*)::integer from public.organizations),
+  1,
+  'a volunteer can see their own organization only'
+);
+
+reset role;
 select * from finish();
 rollback;
