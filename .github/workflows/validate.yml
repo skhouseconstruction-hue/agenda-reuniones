@@ -22,7 +22,7 @@ jobs:
           node-version: 22
       - name: Validar archivos de la aplicación
         run: node scripts/validate.mjs
-      - name: Probar guardado y recuperación con datos simulados
+      - name: Validar backend Cloudflare aislado\n        run: node cloudflare/worker/scripts/validate-worker.mjs\n      - name: Probar guardado y recuperación con datos simulados
         run: node --test scripts/regression-storage.test.mjs
       - name: Probar archivos adjuntos con IndexedDB simulado
         run: node --test scripts/regression-indexeddb.test.mjs
