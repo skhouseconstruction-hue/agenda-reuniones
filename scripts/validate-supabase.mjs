@@ -1,0 +1,34 @@
+import { readFileSync } from 'node:fs';
+
+const migration = readFileSync('supabase/migrations/20261210000100_initial_sync.sql', 'utf8');
+const readme = readFileSync('supabase/README.md', 'utf8');
+
+const required = [
+  'create table if not exists public.organizations',
+  'create table if not exists public.organization_members',
+  'create table if not exists public.member_privileges',
+  'create table if not exists public.app_records',
+  'create table if not exists public.sync_changes',
+  'enable row level security',
+  'public.has_module_permission',
+  'create policy app_records_read_by_module_privilege',
+  'create policy app_records_insert_by_module_privilege',
+  'create policy app_records_update_by_module_privilege',
+  'create policy app_records_delete_by_module_privilege',
+  'alter publication supabase_realtime add table public.app_records'
+];
+
+for (const token of required) {
+  if (!migration.toLowerCase().includes(token.toLowerCase())) {
+    throw new Error(`Missing required Supabase security/schema element: ${token}`);
+  }
+}
+
+if (/service_role\s*[:=]\s*['"][^'"]+['"]/i.test(readme)) {
+  throw new Error('A service_role secret must never be committed.');
+}
+if (!readme.includes('localStorage') || !readme.includes('IndexedDB')) {
+  throw new Error('README must document preservation of current local storage.');
+}
+
+console.log('Supabase foundation static checks passed.');
