@@ -122,8 +122,10 @@ async function route(request, env) {
     if (!MODULES.has(moduleName)) return fail("Módulo no válido.");
     const limit = Math.min(Math.max(Number(url.searchParams.get("limit") || 100), 1), 250);
     const cursor = Math.max(Number(url.searchParams.get("since") || 0), 0);
-    const rows = await env.DB.prepare("SELECT record_id, payload, version, updated_at, deleted FROM sync_records WHERE organization_id=? AND module=? AND updated_at>? ORDER BY updated_at,record_id LIMIT ?").bind(user.organization_id, moduleName, cursor, limit).all();
-    return json({ ok: true, module: moduleName, records: (rows.results || []).map(row => ({ id: row.record_id, data: JSON.parse(row.payload), version: row.version, updatedAt: row.updated_at, deleted: Boolean(row.deleted) })), nextCursor: rows.results?.length ? rows.results[rows.results.length - 1].updated_at : cursor });
+    if (!Number.isSafeInteger(cursor)) return fail("Cursor inválido.");
+    const rows = await env.DB.prepare("SELECT s.record_id,s.payload,s.version,s.updated_at,s.deleted,MAX(c.id) AS cursor_id FROM change_log c JOIN sync_records s ON s.organization_id=c.organization_id AND s.module=c.module AND s.record_id=c.record_id WHERE c.organization_id=? AND c.module=? AND c.id>? GROUP BY s.record_id,s.payload,s.version,s.updated_at,s.deleted ORDER BY cursor_id LIMIT ?").bind(user.organization_id, moduleName, cursor, limit).all();
+    const nextCursor = rows.results?.length ? Math.max(cursor, ...rows.results.map(row => row.cursor_id)) : cursor;
+    return json({ ok: true, module: moduleName, records: (rows.results || []).map(row => ({ id: row.record_id, data: JSON.parse(row.payload), version: row.version, updatedAt: row.updated_at, deleted: Boolean(row.deleted) })), nextCursor });
   }
   const syncMatch = /^\/api\/sync\/([a-z-]+)\/([A-Za-z0-9_-]{1,100})$/.exec(path);
   if (syncMatch && ["PUT", "DELETE"].includes(request.method)) {
@@ -164,7 +166,7 @@ export default {
       for (const [key, value] of Object.entries(headers)) merged.set(key, value);
       return new Response(response.body, { status: response.status, headers: merged });
     } catch (error) {
-      return fail(error instanceof Error ? error.message : "Error interno.", 500, headers);
+      const response = fail(error instanceof Error ? error.message : "Error interno.", 500);\n      const merged = new Headers(response.headers);\n      for (const [key, value] of Object.entries(headers)) merged.set(key, value);\n      return new Response(response.body, { status: response.status, headers: merged });
     }
   }
 };
