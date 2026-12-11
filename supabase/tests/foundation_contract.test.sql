@@ -128,8 +128,8 @@ select is(
 );
 
 select throws_ok(
-  $insert into public.app_records (organization_id, module_key, record_key, data)
-    values ('20000000-0000-4000-8000-000000000001', 'volunteers', 'forbidden-create', '{}'::jsonb)$,
+  $sql$insert into public.app_records (organization_id, module_key, record_key, data)
+    values ('20000000-0000-4000-8000-000000000001', 'volunteers', 'forbidden-create', '{}'::jsonb)$sql$,
   '42501',
   'a volunteer cannot create a record without the module privilege'
 );
