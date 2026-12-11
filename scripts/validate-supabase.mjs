@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 const migration = readFileSync('supabase/migrations/20261210000100_initial_sync.sql', 'utf8');
 const readme = readFileSync('supabase/README.md', 'utf8');
 const tests = readFileSync('supabase/tests/foundation_contract.test.sql', 'utf8');
+const adapter = readFileSync('supabase/adapter.js', 'utf8');
 
 const required = [
   'create table if not exists public.organizations',
@@ -42,6 +43,23 @@ const requiredWriteTests = [
 if (!tests.includes('select plan(21);') || !tests.includes('has_table_privilege') ||
     requiredWriteTests.some((phrase) => !tests.toLowerCase().includes(phrase.toLowerCase()))) {
   throw new Error('Supabase database contract tests are incomplete.');
+}
+
+for (const token of [
+  'createAgendaSyncAdapter',
+  'pullModule',
+  'saveRecord',
+  'removeRecord',
+  'subscribeModule',
+  "from('app_records')",
+  "filter: 'organization_id=eq.' + orgId"
+]) {
+  if (!adapter.includes(token)) {
+    throw new Error(`Supabase adapter is missing required isolated capability: ${token}`);
+  }
+}
+if (/service_role/i.test(adapter)) {
+  throw new Error('The browser adapter must never contain a service_role key.');
 }
 
 console.log('Supabase foundation static checks passed.');
