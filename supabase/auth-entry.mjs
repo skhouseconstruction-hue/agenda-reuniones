@@ -6,6 +6,7 @@ const $ = (id) => document.getElementById(id);
 const form = $('loginForm'), status = $('status'), loginButton = $('loginButton');
 const panel = $('sessionPanel'), sessionInfo = $('sessionInfo');
 const recoveryForm = $('recoveryForm');
+const volunteersLink = $('volunteersLink');
 const client = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
 });
