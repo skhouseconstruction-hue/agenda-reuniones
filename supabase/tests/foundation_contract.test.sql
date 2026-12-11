@@ -1,6 +1,6 @@
 begin;
 
-select plan(23);
+select plan(25);
 
 select has_table('public', 'organizations', 'organizations table exists');
 select has_table('public', 'profiles', 'profiles table exists');
@@ -112,6 +112,31 @@ select is(
   (select count(*)::integer from public.organizations),
   1,
   'a volunteer can see their own organization only'
+);
+
+select throws_ok(
+  $sql$insert into public.member_privileges (
+    organization_id, user_id, module_key, can_view, can_create, can_update, can_delete, can_manage
+  ) values (
+    '20000000-0000-4000-8000-000000000001',
+    '10000000-0000-4000-8000-000000000001',
+    'volunteers', true, true, true, true, true
+  )$sql$,
+  '42501',
+  'new row violates row-level security policy for table "member_privileges"',
+  'a volunteer cannot grant privileges to themselves'
+);
+
+select throws_ok(
+  $sql$insert into public.organization_members (organization_id, user_id, status)
+  values (
+    '20000000-0000-4000-8000-000000000001',
+    '10000000-0000-4000-8000-000000000002',
+    'active'
+  )$sql$,
+  '42501',
+  'new row violates row-level security policy for table "organization_members"',
+  'a volunteer cannot add members without organization administrator privilege'
 );
 
 select ok(
