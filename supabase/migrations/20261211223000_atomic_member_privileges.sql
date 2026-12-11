@@ -1,5 +1,6 @@
 -- Save a member's module and functional privileges as one PostgreSQL transaction.
 -- SECURITY INVOKER keeps table RLS policies authoritative.
+-- Existing can_manage grants are intentionally preserved by conflict updates.
 create or replace function public.save_member_privileges(
   p_organization_id uuid,
   p_user_id uuid,
@@ -50,7 +51,7 @@ begin
 
     insert into public.member_privileges (
       organization_id, user_id, module_key,
-      can_view, can_create, can_update, can_delete, can_manage,
+      can_view, can_create, can_update, can_delete,
       updated_at, updated_by
     ) values (
       p_organization_id, p_user_id, v_module,
@@ -58,14 +59,13 @@ begin
       (v_values ->> 'can_create')::boolean,
       (v_values ->> 'can_update')::boolean,
       (v_values ->> 'can_delete')::boolean,
-      false, now(), auth.uid()
+      now(), auth.uid()
     )
     on conflict (organization_id, user_id, module_key) do update set
       can_view = excluded.can_view,
       can_create = excluded.can_create,
       can_update = excluded.can_update,
       can_delete = excluded.can_delete,
-      can_manage = false,
       updated_at = now(),
       updated_by = auth.uid();
   end loop;
