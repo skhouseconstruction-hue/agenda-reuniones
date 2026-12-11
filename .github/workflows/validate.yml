@@ -2,7 +2,7 @@ name: Validación de estabilidad
 
 on:
   push:
-    branches: [main, "stabilizacion/**", "infra/**"]
+    branches: [main, "stabilizacion/**", "infra/**", "feature/**"]
   pull_request:
     branches: [main]
 
