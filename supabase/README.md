@@ -8,7 +8,7 @@ does not upload existing local data, and does not change the stable `main` branc
 - Supabase Auth identifies each signed-in user.
 - PostgreSQL stores shared records in `public.app_records`, partitioned by organization and module.
 - `member_privileges` represents the privileges configured on each volunteer's record.
-- `has_module_permission()` is used by Row Level Security (RLS), so permissions are enforced in PostgreSQL, not only in the UI.
+- `private.has_module_permission()` is used by Row Level Security (RLS), so permissions are enforced in PostgreSQL, not only in the UI. It lives outside the exposed Data API schema; authenticated policy evaluation is granted explicitly.
 - `sync_changes` records insert/update/delete operations for later incremental synchronization.
 - Realtime publishes `sync_changes`, an append-only change log containing organization, module, record key, operation, and version. Clients subscribe only after authenticating.
 - The adapter listens to `sync_changes` rather than raw row DELETE payloads, which may omit module metadata.
@@ -47,6 +47,10 @@ Use the exact Auth user UUID from Authentication > Users. Do not paste passwords
 
 ## Migration and validation
 
+The initial schema and two hardening migrations have been applied to the dedicated Supabase project **Agenda-Reuniones** (`rnnheugkxqjksrdigocs`) after local PostgreSQL, pgTAP, browser, and storage regression checks passed. The remote project was verified empty before the initial migration. All six application tables now have RLS enabled; trigger-only SECURITY DEFINER functions cannot be invoked by API roles, and the permission helper is kept in the non-exposed `private` schema.
+
+This does **not** connect the current app, provision an organization or administrator, import local records, configure Storage, or deploy application code. A remaining security advisory concerns Supabase's pre-existing platform-managed `public.rls_auto_enable()` event-trigger function; it was not modified as part of this app migration.
+
 With Supabase CLI installed:
 
 ```sh
@@ -55,11 +59,11 @@ supabase db reset
 supabase test db
 ```
 
-Do not run `supabase db push --linked` or apply this migration to a production project until:
-1. the project owner has identified the intended Supabase project;
-2. the schema and RLS policies have been reviewed and tested;
-3. backups and a rollback plan exist;
-4. the app adapter and local-data import have been implemented and tested separately.
+Do not connect the application, import user data, or enable production synchronization until:
+1. the schema and RLS policies have been reviewed against the real module and volunteer privilege catalog;
+2. the first administrator is provisioned through a trusted owner-only process;
+3. backups and a rollback plan exist for the local-data import;
+4. the app adapter, authentication flow, and local-data import have been implemented and tested separately.
 
 ## Isolated authentication adapter (not connected to the app)
 
