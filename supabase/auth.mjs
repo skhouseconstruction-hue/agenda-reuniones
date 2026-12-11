@@ -3,7 +3,7 @@
  *
  * Isolated preparation only: this module is not imported by the current app.
  * Supabase JS owns session persistence and refresh. Never copy access or
- * refresh tokens into application localStorage or expose service_role keys.
+ * refresh tokens into application localStorage or expose privileged server credentials.
  */
 export function createAgendaAuth({ client }) {
   if (!client?.auth || typeof client.auth.signInWithPassword !== 'function' ||
