@@ -22,7 +22,7 @@ After creating an Auth user in Supabase Dashboard, replace the placeholders belo
 ```sql
 with new_org as (
   insert into public.organizations (name)
-  values ('Mi Agenda')
+  values ('Agenda-Reuniones')
   returning id
 )
 insert into public.organization_members (organization_id, user_id, status)
@@ -36,7 +36,7 @@ insert into public.member_privileges (
 select id, 'REPLACE_WITH_AUTH_USER_UUID'::uuid, '*',
        true, true, true, true, true
 from public.organizations
-where name = 'Mi Agenda'
+where name = 'Agenda-Reuniones'
 order by created_at desc
 limit 1;
 ```
@@ -63,7 +63,7 @@ Do not run `supabase db push --linked` or apply this migration to a production p
 
 - A client adapter using the public publishable/anon key and the official Supabase JS client.
 - Login, logout, session restoration, organization selection, and invitation flow.
-- Mapping each existing Mi Agenda module and its current local data shape to stable module keys.
+- Mapping each existing Agenda-Reuniones module and its current local data shape to stable module keys.
 - Conflict handling and safe incremental pull/push using `sync_changes`.
 - A one-time, idempotent import with backup and per-record reconciliation.
 - Private Storage buckets and file policies for IndexedDB attachments.
