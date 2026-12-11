@@ -11,6 +11,10 @@ function makeClient() {
         calls.push(['signInWithPassword', credentials]);
         return { data: { user: { id: 'u1' }, session: { user: { id: 'u1' }, access_token: 'test-only' } }, error: null };
       },
+      async resetPasswordForEmail(email, options) {
+        calls.push(['resetPasswordForEmail', email, options]);
+        return { error: null };
+      },
       async getSession() {
         calls.push(['getSession']);
         return { data: { session: { user: { id: 'u1' } } }, error: null };
@@ -68,6 +72,27 @@ test('restores the current session without copying tokens into app storage', asy
   const result = await auth.restoreSession();
   assert.equal(result.user.id, 'u1');
   assert.equal(Object.hasOwn(result, 'session'), false);
+});
+
+test('password reset accepts HTTPS redirect and normalizes email', async () => {
+  const { client, calls } = makeClient();
+  const auth = createAgendaAuth({ client });
+  await auth.requestPasswordReset(' PERSON@EXAMPLE.COM ', 'https://agenda.example/reset');
+  assert.deepEqual(calls[0], [
+    'resetPasswordForEmail',
+    'person@example.com',
+    { redirectTo: 'https://agenda.example/reset' }
+  ]);
+});
+
+test('password reset rejects insecure external redirects before calling Auth', async () => {
+  const { client, calls } = makeClient();
+  const auth = createAgendaAuth({ client });
+  await assert.rejects(
+    auth.requestPasswordReset('person@example.com', 'http://example.com/reset'),
+    TypeError
+  );
+  assert.equal(calls.length, 0);
 });
 
 test('forwards auth state changes and exposes unsubscribe', () => {
