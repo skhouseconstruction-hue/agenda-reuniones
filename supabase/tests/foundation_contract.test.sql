@@ -1,6 +1,6 @@
 begin;
 
-select plan(22);
+select plan(23);
 
 select has_table('public', 'organizations', 'organizations table exists');
 select has_table('public', 'profiles', 'profiles table exists');
@@ -16,6 +16,16 @@ select ok(
    where n.nspname = 'public'
      and c.relname in ('organizations','profiles','organization_members','member_privileges','app_records','sync_changes')),
   'RLS is enabled on every application table'
+);
+
+select ok(
+  exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'sync_changes'
+  ),
+  'the realtime publication includes the complete change log'
 );
 
 select ok(
