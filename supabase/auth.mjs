@@ -41,6 +41,27 @@ export function createAgendaAuth({ client }) {
         : { user: null };
     },
 
+    async requestPasswordReset(email, redirectTo) {
+      const normalizedEmail = requireEmail(email);
+      if (typeof redirectTo !== 'string' || !redirectTo.trim()) {
+        throw new TypeError('A password-reset redirect URL is required.');
+      }
+      let parsed;
+      try {
+        parsed = new URL(redirectTo);
+      } catch {
+        throw new TypeError('A valid password-reset redirect URL is required.');
+      }
+      if (parsed.protocol !== 'https:' &&
+          !(parsed.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(parsed.hostname))) {
+        throw new TypeError('Password-reset redirects must use HTTPS.');
+      }
+      const { error } = await client.auth.resetPasswordForEmail(normalizedEmail, {
+        redirectTo: parsed.toString()
+      });
+      if (error) throw error;
+    },
+
     onSessionChange(callback) {
       if (typeof callback !== 'function') {
         throw new TypeError('callback must be a function.');
