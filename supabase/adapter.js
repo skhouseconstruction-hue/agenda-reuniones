@@ -91,17 +91,19 @@ export function createAgendaSyncAdapter({ client, organizationId }) {
       const key = requireText(moduleKey, 'moduleKey');
       if (typeof onChange !== 'function') throw new TypeError('onChange must be a function.');
       const channel = requireText(channelName, 'channelName');
+      // Subscribe to the append-only change log, not app_records.
+      // DELETE payloads from app_records may contain only the primary key,
+      // which is insufficient to identify the affected module. sync_changes
+      // carries organization, module, record key, and operation for all writes.
       return client.channel(channel)
         .on('postgres_changes', {
-          event: '*',
+          event: 'INSERT',
           schema: 'public',
-          table: 'app_records',
+          table: 'sync_changes',
           filter: 'organization_id=eq.' + orgId
         }, (payload) => {
-          const record = payload.new && Object.keys(payload.new).length
-            ? payload.new
-            : payload.old;
-          if (record && record.module_key === key) onChange(payload);
+          const change = payload.new;
+          if (change && change.module_key === key) onChange(payload);
         })
         .subscribe();
     },
