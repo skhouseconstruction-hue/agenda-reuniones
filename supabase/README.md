@@ -1,0 +1,73 @@
+# Supabase synchronization foundation
+
+This folder is a **staging foundation only**. It does not connect the current browser app,
+does not upload existing local data, and does not change the stable `main` branch.
+
+## Design
+
+- Supabase Auth identifies each signed-in user.
+- PostgreSQL stores shared records in `public.app_records`, partitioned by organization and module.
+- `member_privileges` represents the privileges configured on each volunteer's record.
+- `has_module_permission()` is used by Row Level Security (RLS), so permissions are enforced in PostgreSQL, not only in the UI.
+- `sync_changes` records insert/update/delete operations for later incremental synchronization.
+- Realtime is enabled for `app_records`; clients must subscribe only after authenticating.
+- Existing localStorage and IndexedDB remain untouched until a separate, reviewed migration/import workflow is implemented.
+
+## Important setup boundary
+
+The first organization and its first administrator must be provisioned by a trusted owner through the Supabase SQL Editor or a secure server-side administrative process. Never expose a Supabase `service_role` key in browser code, GitHub, or chat.
+
+After creating an Auth user in Supabase Dashboard, replace the placeholders below in the SQL Editor to create the organization and assign the first administrator. Run this only once in a new, empty Supabase project:
+
+```sql
+with new_org as (
+  insert into public.organizations (name)
+  values ('Mi Agenda')
+  returning id
+)
+insert into public.organization_members (organization_id, user_id, status)
+select id, 'REPLACE_WITH_AUTH_USER_UUID'::uuid, 'active'
+from new_org;
+
+insert into public.member_privileges (
+  organization_id, user_id, module_key,
+  can_view, can_create, can_update, can_delete, can_manage
+)
+select id, 'REPLACE_WITH_AUTH_USER_UUID'::uuid, '*',
+       true, true, true, true, true
+from public.organizations
+where name = 'Mi Agenda'
+order by created_at desc
+limit 1;
+```
+
+Use the exact Auth user UUID from Authentication > Users. Do not paste passwords or secret keys into this repository.
+
+## Migration and validation
+
+With Supabase CLI installed:
+
+```sh
+supabase start
+supabase db reset
+supabase test db
+```
+
+Do not run `supabase db push --linked` or apply this migration to a production project until:
+1. the project owner has identified the intended Supabase project;
+2. the schema and RLS policies have been reviewed and tested;
+3. backups and a rollback plan exist;
+4. the app adapter and local-data import have been implemented and tested separately.
+
+## Still to implement
+
+- A client adapter using the public publishable/anon key and the official Supabase JS client.
+- Login, logout, session restoration, organization selection, and invitation flow.
+- Mapping each existing Mi Agenda module and its current local data shape to stable module keys.
+- Conflict handling and safe incremental pull/push using `sync_changes`.
+- A one-time, idempotent import with backup and per-record reconciliation.
+- Private Storage buckets and file policies for IndexedDB attachments.
+- Volunteer/turn assignment rules and fine-grained privilege mapping.
+- Automated pgTAP RLS allow/deny tests, browser regression tests, and load tests.
+
+The current schema is a foundation, not a production-ready deployment. No claim is made that it has passed remote or concurrent-load testing.
