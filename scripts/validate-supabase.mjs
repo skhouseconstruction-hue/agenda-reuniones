@@ -4,6 +4,8 @@ const migration = readFileSync('supabase/migrations/20261210000100_initial_sync.
 const readme = readFileSync('supabase/README.md', 'utf8');
 const tests = readFileSync('supabase/tests/foundation_contract.test.sql', 'utf8');
 const adapter = readFileSync('supabase/adapter.js', 'utf8');
+const auth = readFileSync('supabase/auth.mjs', 'utf8');
+const authTests = readFileSync('supabase/auth.test.mjs', 'utf8');
 
 const required = [
   'create table if not exists public.organizations',
@@ -64,6 +66,22 @@ for (const token of [
 }
 if (/service_role/i.test(adapter)) {
   throw new Error('The browser adapter must never contain a service_role key.');
+}
+
+for (const token of [
+  'createAgendaAuth',
+  'signInWithPassword',
+  'restoreSession',
+  'onAuthStateChange',
+  "signOut({ scope: 'local' })",
+  "from('organization_members')"
+]) {
+  if (!auth.includes(token)) {
+    throw new Error(`Authentication adapter is missing required isolated capability: ${token}`);
+  }
+}
+if (/service_role/i.test(auth) || !authTests.includes("test('restores the current session")) {
+  throw new Error('Authentication adapter security boundary or session tests are incomplete.');
 }
 
 console.log('Supabase foundation static checks passed.');
