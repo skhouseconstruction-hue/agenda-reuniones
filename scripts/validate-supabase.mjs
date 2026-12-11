@@ -41,9 +41,11 @@ const requiredWriteTests = [
   'can update a record',
   'cannot update a record',
   'can delete a record',
-  'cannot delete a record'
+  'cannot delete a record',
+  'cannot grant privileges to themselves',
+  'cannot add members without organization administrator privilege'
 ];
-if (!tests.includes('select plan(23);') || !tests.includes('has_table_privilege') ||
+if (!tests.includes('select plan(25);') || !tests.includes('has_table_privilege') ||
     requiredWriteTests.some((phrase) => !tests.toLowerCase().includes(phrase.toLowerCase()))) {
   throw new Error('Supabase database contract tests are incomplete.');
 }
