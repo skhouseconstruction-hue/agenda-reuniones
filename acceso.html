@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#17345f">
+<title>Acceso | Agenda-Reuniones</title>
+<style>
+:root{font-family:Arial,sans-serif;color:#20334d;background:#f3f6fb}*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px}
+main{width:min(100%,440px);background:#fff;border:1px solid #e1e8f1;border-radius:20px;padding:30px;box-shadow:0 16px 48px #18375b12}
+.brand{font-weight:800;color:#17345f;letter-spacing:.02em;font-size:13px}
+h1{font-size:25px;margin:12px 0 8px;color:#17345f}p{color:#66758a;line-height:1.5}
+label{display:block;font-size:13px;font-weight:700;margin:17px 0 7px}
+input{width:100%;padding:13px;border:1px solid #ccd7e5;border-radius:10px;font:inherit}
+button{width:100%;border:0;border-radius:10px;padding:13px;margin-top:14px;background:#174f91;color:#fff;font-weight:700;font-size:15px;cursor:pointer}
+button.secondary{background:#edf3fa;color:#23466f}button:disabled{opacity:.6;cursor:wait}
+.status{margin-top:16px;padding:12px;border-radius:10px;background:#f3f6fb;font-size:13px;line-height:1.5;white-space:pre-wrap}
+.status.error{background:#fff0f0;color:#9a2828}.status.ok{background:#edf8f0;color:#23613a}
+.hidden{display:none}.small{font-size:12px;margin-top:18px}
+</style>
+</head>
+<body>
+<main>
+<div class="brand">AGENDA-REUNIONES</div>
+<h1>Iniciar sesión</h1>
+<p>Accede con la cuenta que el administrador invitó a la organización.</p>
+<form id="loginForm">
+<label for="email">Correo electrónico</label>
+<input id="email" name="email" type="email" autocomplete="username" required>
+<label for="password">Contraseña</label>
+<input id="password" name="password" type="password" autocomplete="current-password" required>
+<button id="loginButton" type="submit">Entrar</button>
+</form>
+<button class="secondary" id="forgotButton" type="button">Recuperar contraseña</button>
+<section id="sessionPanel" class="hidden">
+<div class="status ok" id="sessionInfo"></div>
+<button class="secondary" id="signOutButton" type="button">Cerrar sesión</button>
+</section>
+<div id="status" class="status" role="status" aria-live="polite">Conexión preparada. Tus datos locales no se modifican desde esta pantalla.</div>
+<p class="small">Esta pantalla valida la identidad y la membresía. La conexión de los módulos y la sincronización se habilitarán en una etapa posterior, después de sus pruebas de permisos.</p>
+</main>
+<script type="module" src="./supabase/auth-entry.mjs"></script>
+</body></html>
