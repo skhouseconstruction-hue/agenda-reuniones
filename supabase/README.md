@@ -82,6 +82,10 @@ The adapter is deliberately not imported by `index.html` or any current applicat
 
 See [DATA_INVENTORY.md](./DATA_INVENTORY.md) for the preliminary inventory of local JSON stores and IndexedDB attachment databases, plus the staged import safeguards. The inventory is not permission to migrate data; each module's record shape, privacy scope, and privilege mapping must be reviewed first.
 
+## Module and privacy mapping
+
+See [MODULE_MAPPING.md](./MODULE_MAPPING.md) for the source-grounded module catalog, proposed stable keys, record identity rules, privacy boundaries, and the Voluntarios/Privilegios integration gap found in the current `main` source. Do not import modules marked pending or private until their scope and RLS model are approved.
+
 ## Still to implement
 
 - Integrate the isolated `supabase/adapter.js` module after authentication, organization selection, and data-shape mapping are reviewed.
