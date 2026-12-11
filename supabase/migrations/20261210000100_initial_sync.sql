@@ -1,4 +1,4 @@
--- Mi Agenda: foundation for centralized multi-device synchronization.
+-- Agenda-Reuniones: foundation for centralized multi-device synchronization.
 -- This migration is intentionally additive and does not modify browser storage.
 
 create table if not exists public.organizations (
