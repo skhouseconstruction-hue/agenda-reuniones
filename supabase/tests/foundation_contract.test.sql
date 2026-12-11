@@ -1,6 +1,6 @@
 begin;
 
-select plan(21);
+select plan(22);
 
 select has_table('public', 'organizations', 'organizations table exists');
 select has_table('public', 'profiles', 'profiles table exists');
@@ -104,8 +104,22 @@ select is(
   'a volunteer can see their own organization only'
 );
 
+select ok(
+  public.has_module_permission(
+    '20000000-0000-4000-8000-000000000001',
+    'events',
+    'create'
+  ),
+  'the volunteer fixture has the create privilege according to the database helper'
+);
+
 insert into public.app_records (organization_id, module_key, record_key, data)
-values ('20000000-0000-4000-8000-000000000001', 'events', 'created-event', '{}'::jsonb);
+select '20000000-0000-4000-8000-000000000001', 'events', 'created-event', '{}'::jsonb
+where public.has_module_permission(
+  '20000000-0000-4000-8000-000000000001',
+  'events',
+  'create'
+);
 
 select is(
   (select count(*)::integer from public.app_records where module_key = 'events' and record_key = 'created-event'),
