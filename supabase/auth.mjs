@@ -30,15 +30,15 @@ export function createAgendaAuth({ client }) {
         password
       });
       if (error) throw error;
-      return { user: data.user ?? null, session: data.session ?? null };
+      return { user: data.user ?? null };
     },
 
     async restoreSession() {
       const { data, error } = await client.auth.getSession();
       if (error) throw error;
       return data.session
-        ? { user: data.session.user ?? null, session: data.session }
-        : { user: null, session: null };
+        ? { user: data.session.user ?? null }
+        : { user: null };
     },
 
     onSessionChange(callback) {
@@ -48,8 +48,7 @@ export function createAgendaAuth({ client }) {
       const result = client.auth.onAuthStateChange((event, session) => {
         callback({
           event,
-          user: session?.user ?? null,
-          session: session ?? null
+          user: session?.user ?? null
         });
       });
       return Object.freeze({
