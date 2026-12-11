@@ -71,12 +71,17 @@ Do not run `supabase db push --linked` or apply this migration to a production p
 
 - `pullModule(moduleKey, { since, limit })` for bounded reads.
 - `pullChanges({ afterId, limit })` for incremental change-log paging, including deletion markers.
-- `saveRecord(moduleKey, recordKey, data)` for an upsert.
-- `removeRecord(moduleKey, recordKey)` for deletion.
+- `createRecord(moduleKey, recordKey, data)` for INSERT only; it requires the database `can_create` privilege.
+- `updateRecord(moduleKey, recordKey, data)` for UPDATE only; it requires the database `can_update` privilege and cannot create a missing record.
+- `removeRecord(moduleKey, recordKey)` for deletion; it requires the database `can_delete` privilege.
 - `subscribeModule(moduleKey, onChange, channelName)` for Realtime notifications from the complete `sync_changes` log, including deletions.
 - `unsubscribe(subscription)` for cleanup.
 
+Creation and editing deliberately use separate SQL operations. The former upsert behavior was removed because PostgreSQL upsert may require both INSERT and UPDATE privileges, incorrectly coupling independent volunteer privileges. The adapter never retries an INSERT as an UPDATE or the reverse. RLS errors are returned to the caller.
+
 The adapter is deliberately not imported by `index.html` or any current application entry point. It does not create a client, manage credentials, migrate local data, or bypass RLS. Every read/write is scoped to the supplied organization ID, but the database policies—not this client-side filter—are the security boundary. The application must authenticate first and must not allow an untrusted user to choose an arbitrary organization ID.
+
+Adapter mock regression tests run with `node --test supabase/adapter.test.mjs`.
 
 ## Local-data inventory and migration boundary
 
@@ -95,6 +100,6 @@ See [MODULE_MAPPING.md](./MODULE_MAPPING.md) for the source-grounded module cata
 - A one-time, idempotent import with backup and per-record reconciliation.
 - Private Storage buckets and file policies for IndexedDB attachments.
 - Volunteer/turn assignment rules and fine-grained privilege mapping.
-- Automated pgTAP RLS allow/deny tests for read/create/update/delete, browser regression tests, and load tests.
+- End-to-end remote authorization, browser regression, and load tests.
 
 The current schema is a foundation, not a production-ready deployment. No claim is made that it has passed remote or concurrent-load testing.
