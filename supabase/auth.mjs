@@ -13,7 +13,7 @@ export function createAgendaAuth({ client }) {
   }
 
   function requireEmail(value) {
-    if (typeof value !== 'string' || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value.trim())) {
+    if (typeof value !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())) {
       throw new TypeError('A valid email address is required.');
     }
     return value.trim().toLowerCase();
