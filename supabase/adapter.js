@@ -1,0 +1,98 @@
+/**
+ * Agenda-Reuniones Supabase data adapter.
+ *
+ * This module is intentionally isolated and is NOT imported by index.html.
+ * Supply an already-authenticated Supabase JS client created with the public
+ * publishable/anon key. PostgreSQL RLS remains the authorization boundary.
+ */
+export function createAgendaSyncAdapter({ client, organizationId }) {
+  if (!client || typeof client.from !== 'function' || typeof client.channel !== 'function') {
+    throw new TypeError('A configured Supabase client is required.');
+  }
+  if (typeof organizationId !== 'string' || !organizationId.trim()) {
+    throw new TypeError('A valid organizationId is required.');
+  }
+
+  const orgId = organizationId.trim();
+
+  function requireText(value, name) {
+    if (typeof value !== 'string' || !value.trim()) {
+      throw new TypeError(name + ' must be a non-empty string.');
+    }
+    return value.trim();
+  }
+
+  async function unwrap(query) {
+    const { data, error } = await query;
+    if (error) throw error;
+    return data;
+  }
+
+  return Object.freeze({
+    async pullModule(moduleKey, { since = null, limit = 500 } = {}) {
+      const key = requireText(moduleKey, 'moduleKey');
+      if (!Number.isInteger(limit) || limit < 1 || limit > 1000) {
+        throw new RangeError('limit must be an integer between 1 and 1000.');
+      }
+      let query = client.from('app_records')
+        .select('id, organization_id, module_key, record_key, data, version, created_at, updated_at')
+        .eq('organization_id', orgId)
+        .eq('module_key', key)
+        .order('updated_at', { ascending: true })
+        .limit(limit);
+      if (since) query = query.gt('updated_at', since);
+      return unwrap(query);
+    },
+
+    async saveRecord(moduleKey, recordKey, data) {
+      const key = requireText(moduleKey, 'moduleKey');
+      const record = requireText(recordKey, 'recordKey');
+      if (data === null || typeof data !== 'object' || Array.isArray(data)) {
+        throw new TypeError('data must be a JSON object.');
+      }
+      return unwrap(client.from('app_records')
+        .upsert({
+          organization_id: orgId,
+          module_key: key,
+          record_key: record,
+          data
+        }, { onConflict: 'organization_id,module_key,record_key' })
+        .select('id, organization_id, module_key, record_key, data, version, updated_at')
+        .single());
+    },
+
+    async removeRecord(moduleKey, recordKey) {
+      const key = requireText(moduleKey, 'moduleKey');
+      const record = requireText(recordKey, 'recordKey');
+      return unwrap(client.from('app_records')
+        .delete()
+        .eq('organization_id', orgId)
+        .eq('module_key', key)
+        .eq('record_key', record)
+        .select('id'));
+    },
+
+    subscribeModule(moduleKey, onChange, channelName) {
+      const key = requireText(moduleKey, 'moduleKey');
+      if (typeof onChange !== 'function') throw new TypeError('onChange must be a function.');
+      const channel = requireText(channelName, 'channelName');
+      return client.channel(channel)
+        .on('postgres_changes', {
+          event: '*',
+          schema: 'public',
+          table: 'app_records',
+          filter: 'organization_id=eq.' + orgId
+        }, (payload) => {
+          const record = payload.new && Object.keys(payload.new).length
+            ? payload.new
+            : payload.old;
+          if (record && record.module_key === key) onChange(payload);
+        })
+        .subscribe();
+    },
+
+    async unsubscribe(subscription) {
+      if (subscription) await client.removeChannel(subscription);
+    }
+  });
+}
