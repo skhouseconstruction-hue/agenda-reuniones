@@ -2,7 +2,7 @@ name: Validación de estabilidad
 
 on:
   push:
-    branches: [main, "stabilizacion/**"]
+    branches: [main, "stabilizacion/**", "infra/**", "feature/**"]
   pull_request:
     branches: [main]
 
@@ -29,9 +29,32 @@ jobs:
       - name: Probar respaldos de servicio, estudios y agenda
         run: node --test scripts/regression-module-storage.test.mjs
 
+      - name: Validar base de Supabase aislada
+        run: node scripts/validate-supabase.mjs
+      - name: Probar autenticación y recuperación de sesión aisladas
+        run: node --test supabase/auth.test.mjs
+      - name: Probar permisos independientes de creación y edición
+        run: node --test supabase/adapter.test.mjs
       - name: Instalar Playwright para pruebas de navegador
         run: |
           npm install --no-save playwright
           npx playwright install --with-deps chromium
       - name: Probar flujos reales en Chromium aislado
         run: node scripts/browser-smoke.mjs
+
+  validate-supabase-db:
+    name: Probar migraciones y políticas PostgreSQL con Supabase local
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+      - name: Instalar Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          version: 3.6.0
+      - name: Iniciar entorno Supabase local
+        run: supabase start
+      - name: Aplicar migraciones desde cero
+        run: supabase db reset
+      - name: Ejecutar pruebas pgTAP
+        run: supabase test db
