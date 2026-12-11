@@ -64,6 +64,7 @@ Do not run `supabase db push --linked` or apply this migration to a production p
 `supabase/adapter.js` exports `createAgendaSyncAdapter({ client, organizationId })`. It expects an already configured Supabase JS client using only the public publishable/anon key. It provides:
 
 - `pullModule(moduleKey, { since, limit })` for bounded reads.
+- `pullChanges({ afterId, limit })` for incremental change-log paging, including deletion markers.
 - `saveRecord(moduleKey, recordKey, data)` for an upsert.
 - `removeRecord(moduleKey, recordKey)` for deletion.
 - `subscribeModule(moduleKey, onChange, channelName)` for Realtime notifications.
