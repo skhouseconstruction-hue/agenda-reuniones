@@ -5,6 +5,7 @@ import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './public-config.mjs';
 const $ = (id) => document.getElementById(id);
 const form = $('loginForm'), status = $('status'), loginButton = $('loginButton');
 const panel = $('sessionPanel'), sessionInfo = $('sessionInfo');
+const recoveryForm = $('recoveryForm');
 const client = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
 });
@@ -68,6 +69,20 @@ $('forgotButton').addEventListener('click', async () => {
   } catch (error) { show(safeError(error), 'error'); }
 });
 
+recoveryForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const password = $('newPassword').value;
+  if (password.length < 10) { show('La contraseña debe tener al menos 10 caracteres.', 'error'); return; }
+  if (password !== $('confirmPassword').value) { show('Las contraseñas no coinciden.', 'error'); return; }
+  try {
+    const { error } = await client.auth.updateUser({ password });
+    if (error) throw error;
+    recoveryForm.classList.add('hidden');
+    recoveryForm.reset();
+    show('Contraseña actualizada correctamente.', 'ok');
+  } catch (error) { show(safeError(error), 'error'); }
+});
+
 $('signOutButton').addEventListener('click', async () => {
   try {
     await auth.signOut();
@@ -81,4 +96,14 @@ const restored = await auth.restoreSession().catch((error) => {
   return { user: null };
 });
 await renderSession(restored.user);
-auth.onSessionChange(({ user }) => { void renderSession(user); });
+auth.onSessionChange(({ event, user }) => {
+  if (event === 'PASSWORD_RECOVERY') {
+    recoveryForm.classList.remove('hidden');
+    panel.classList.add('hidden');
+    form.classList.add('hidden');
+    show('Escribe y confirma tu nueva contraseña.', 'ok');
+    return;
+  }
+  if (event === 'SIGNED_OUT') recoveryForm.classList.add('hidden');
+  void renderSession(user);
+});
