@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 const migration = readFileSync('supabase/migrations/20261210000100_initial_sync.sql', 'utf8');
 const readme = readFileSync('supabase/README.md', 'utf8');
 const tests = readFileSync('supabase/tests/foundation_contract.test.sql', 'utf8');
+const triggerHardening = readFileSync('supabase/migrations/20261211212944_restrict_trigger_function_execution.sql', 'utf8');
+const privateHelper = readFileSync('supabase/migrations/20261211213012_move_permission_helper_to_private_schema.sql', 'utf8');
 const adapter = readFileSync('supabase/adapter.js', 'utf8');
 const auth = readFileSync('supabase/auth.mjs', 'utf8');
 const authTests = readFileSync('supabase/auth.test.mjs', 'utf8');
@@ -46,7 +48,12 @@ const requiredWriteTests = [
   'cannot grant privileges to themselves',
   'cannot add members without organization administrator privilege'
 ];
-if (!tests.includes('select plan(25);') || !tests.includes('has_table_privilege') ||
+if (!tests.includes('select plan(28);') || !tests.includes('has_table_privilege') ||
+    !tests.includes('private.has_module_permission') ||
+    !tests.includes('to_regprocedure') ||
+    !triggerHardening.includes('revoke all on function public.capture_sync_change()') ||
+    !triggerHardening.includes('revoke all on function public.create_profile_for_auth_user()') ||
+    !privateHelper.includes('set schema private') ||
     requiredWriteTests.some((phrase) => !tests.toLowerCase().includes(phrase.toLowerCase()))) {
   throw new Error('Supabase database contract tests are incomplete.');
 }
