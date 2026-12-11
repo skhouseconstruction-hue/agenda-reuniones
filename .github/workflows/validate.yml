@@ -33,6 +33,8 @@ jobs:
         run: node scripts/validate-supabase.mjs
       - name: Probar autenticación y recuperación de sesión aisladas
         run: node --test supabase/auth.test.mjs
+      - name: Probar permisos independientes de creación y edición
+        run: node --test supabase/adapter.test.mjs
       - name: Instalar Playwright para pruebas de navegador
         run: |
           npm install --no-save playwright
