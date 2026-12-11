@@ -1,6 +1,6 @@
 begin;
 
-select plan(27);
+select plan(28);
 
 select has_table('public', 'organizations', 'organizations table exists');
 select has_table('public', 'profiles', 'profiles table exists');
@@ -39,13 +39,18 @@ select ok(
 );
 
 select ok(
-  not has_function_privilege('anon', 'public.has_module_permission(uuid,text,text)', 'EXECUTE'),
+  not has_function_privilege('anon', 'private.has_module_permission(uuid,text,text)', 'EXECUTE'),
   'anonymous users cannot call the permission helper'
 );
 
 select ok(
-  has_function_privilege('authenticated', 'public.has_module_permission(uuid,text,text)', 'EXECUTE'),
+  has_function_privilege('authenticated', 'private.has_module_permission(uuid,text,text)', 'EXECUTE'),
   'authenticated policies can call the permission helper'
+);
+
+select ok(
+  to_regprocedure('public.has_module_permission(uuid,text,text)') is null,
+  'the permission helper is not exposed in the public API schema'
 );
 
 select ok(
@@ -152,7 +157,7 @@ select throws_ok(
 );
 
 select ok(
-  public.has_module_permission(
+  private.has_module_permission(
     '20000000-0000-4000-8000-000000000001',
     'events',
     'create'
@@ -162,7 +167,7 @@ select ok(
 
 insert into public.app_records (organization_id, module_key, record_key, data)
 select '20000000-0000-4000-8000-000000000001', 'events', 'created-event', '{}'::jsonb
-where public.has_module_permission(
+where private.has_module_permission(
   '20000000-0000-4000-8000-000000000001',
   'events',
   'create'
