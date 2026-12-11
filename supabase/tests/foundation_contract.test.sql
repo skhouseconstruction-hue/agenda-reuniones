@@ -71,11 +71,11 @@ values (
 );
 
 insert into public.member_privileges (
-  organization_id, user_id, module_key, can_view
+  organization_id, user_id, module_key, can_view, can_create, can_update, can_delete
 ) values (
   '20000000-0000-4000-8000-000000000001',
   '10000000-0000-4000-8000-000000000001',
-  'events', true
+  'events', true, true, true, true
 );
 
 insert into public.app_records (organization_id, module_key, record_key, data)
