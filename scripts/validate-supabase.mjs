@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 
 const migration = readFileSync('supabase/migrations/20261210000100_initial_sync.sql', 'utf8');
 const readme = readFileSync('supabase/README.md', 'utf8');
+const tests = readFileSync('supabase/tests/foundation_contract.test.sql', 'utf8');
 
 const required = [
   'create table if not exists public.organizations',
@@ -29,6 +30,9 @@ if (/service_role\s*[:=]\s*['"][^'"]+['"]/i.test(readme)) {
 }
 if (!readme.includes('localStorage') || !readme.includes('IndexedDB')) {
   throw new Error('README must document preservation of current local storage.');
+}
+if (!tests.includes('select plan(12);') || !tests.includes('has_table_privilege')) {
+  throw new Error('Supabase database contract tests are incomplete.');
 }
 
 console.log('Supabase foundation static checks passed.');
