@@ -22,3 +22,16 @@ jobs:
           node-version: 22
       - name: Validar archivos de la aplicación
         run: node scripts/validate.mjs
+      - name: Probar guardado y recuperación con datos simulados
+        run: node --test scripts/regression-storage.test.mjs
+      - name: Probar archivos adjuntos con IndexedDB simulado
+        run: node --test scripts/regression-indexeddb.test.mjs
+      - name: Probar respaldos de servicio, estudios y agenda
+        run: node --test scripts/regression-module-storage.test.mjs
+
+      - name: Instalar Playwright para pruebas de navegador
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Probar flujos reales en Chromium aislado
+        run: node scripts/browser-smoke.mjs
