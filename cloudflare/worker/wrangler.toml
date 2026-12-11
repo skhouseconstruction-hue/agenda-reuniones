@@ -1,0 +1,15 @@
+name = "mi-agenda-sync-pruebas"
+main = "src/index.js"
+compatibility_date = "2026-12-10"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "mi-agenda-sync-pruebas"
+database_id = "REEMPLAZAR_CON_ID_REAL_DE_D1"
+migrations_dir = "migrations"
+
+# Configura APP_ORIGINS como variable de entorno con los orígenes exactos
+# desde los que se publica la aplicación, separados por comas.
+# Configura ADMIN_BOOTSTRAP_TOKEN como secreto temporal solo para el alta inicial.
+# Después de crear el primer administrador, elimina ese secreto y vuelve a desplegar.
