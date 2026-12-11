@@ -78,6 +78,10 @@ Do not run `supabase db push --linked` or apply this migration to a production p
 
 The adapter is deliberately not imported by `index.html` or any current application entry point. It does not create a client, manage credentials, migrate local data, or bypass RLS. Every read/write is scoped to the supplied organization ID, but the database policies—not this client-side filter—are the security boundary. The application must authenticate first and must not allow an untrusted user to choose an arbitrary organization ID.
 
+## Local-data inventory and migration boundary
+
+See [DATA_INVENTORY.md](./DATA_INVENTORY.md) for the preliminary inventory of local JSON stores and IndexedDB attachment databases, plus the staged import safeguards. The inventory is not permission to migrate data; each module's record shape, privacy scope, and privilege mapping must be reviewed first.
+
 ## Still to implement
 
 - Integrate the isolated `supabase/adapter.js` module after authentication, organization selection, and data-shape mapping are reviewed.
