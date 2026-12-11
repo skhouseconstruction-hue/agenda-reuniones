@@ -31,6 +31,8 @@ jobs:
 
       - name: Validar base de Supabase aislada
         run: node scripts/validate-supabase.mjs
+      - name: Probar autenticación y recuperación de sesión aisladas
+        run: node --test supabase/auth.test.mjs
       - name: Instalar Playwright para pruebas de navegador
         run: |
           npm install --no-save playwright
