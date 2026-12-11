@@ -74,6 +74,7 @@ for (const token of [
   'createAgendaAuth',
   'signInWithPassword',
   'restoreSession',
+  'requestPasswordReset',
   'onAuthStateChange',
   "signOut({ scope: 'local' })",
   "from('organization_members')"
