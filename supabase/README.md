@@ -10,7 +10,8 @@ does not upload existing local data, and does not change the stable `main` branc
 - `member_privileges` represents the privileges configured on each volunteer's record.
 - `has_module_permission()` is used by Row Level Security (RLS), so permissions are enforced in PostgreSQL, not only in the UI.
 - `sync_changes` records insert/update/delete operations for later incremental synchronization.
-- Realtime is enabled for `app_records`; clients must subscribe only after authenticating.
+- Realtime publishes `sync_changes`, an append-only change log containing organization, module, record key, operation, and version. Clients subscribe only after authenticating.
+- The adapter listens to `sync_changes` rather than raw row DELETE payloads, which may omit module metadata.
 - Existing localStorage and IndexedDB remain untouched until a separate, reviewed migration/import workflow is implemented.
 
 ## Important setup boundary
@@ -67,7 +68,7 @@ Do not run `supabase db push --linked` or apply this migration to a production p
 - `pullChanges({ afterId, limit })` for incremental change-log paging, including deletion markers.
 - `saveRecord(moduleKey, recordKey, data)` for an upsert.
 - `removeRecord(moduleKey, recordKey)` for deletion.
-- `subscribeModule(moduleKey, onChange, channelName)` for Realtime notifications.
+- `subscribeModule(moduleKey, onChange, channelName)` for Realtime notifications from the complete `sync_changes` log, including deletions.
 - `unsubscribe(subscription)` for cleanup.
 
 The adapter is deliberately not imported by `index.html` or any current application entry point. It does not create a client, manage credentials, migrate local data, or bypass RLS. Every read/write is scoped to the supplied organization ID, but the database policies—not this client-side filter—are the security boundary. The application must authenticate first and must not allow an untrusted user to choose an arbitrary organization ID.
