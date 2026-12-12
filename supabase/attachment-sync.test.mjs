@@ -28,7 +28,7 @@ function fixture() {
   };
   const bridge = {
     async readLocalAttachments(moduleKey, recordKey) {
-      return structuredClone(local.get(moduleKey + '|' + recordKey) || []);
+      return (local.get(moduleKey + '|' + recordKey) || []).slice();
     },
     async saveRemoteAttachment(moduleKey, recordKey, attachment) {
       calls.saved += 1;
@@ -74,4 +74,21 @@ test('keeps module and slot boundaries when publishing', async () => {
   const rows = [...f.remote.get('next_visit|visit-2').values()];
   assert.equal(result.uploaded, 1);
   assert.equal(rows[0].attachment_key, 'extraSpeech_abc_video');
+});
+
+test('file identity does not change when another local file is removed and array positions shift', async () => {
+  const f = fixture();
+  const first = new Blob(['first'], { type: 'application/pdf' });
+  const second = new Blob(['second'], { type: 'application/pdf' });
+  Object.defineProperty(first, 'name', { value: 'first.pdf' });
+  Object.defineProperty(second, 'name', { value: 'second.pdf' });
+  f.local.set('agenda|meeting-2', [
+    { attachmentKey: 'default', index: 0, file: first },
+    { attachmentKey: 'default', index: 1, file: second }
+  ]);
+  await f.sync.publishRecord('agenda', 'meeting-2');
+  f.local.set('agenda|meeting-2', [{ attachmentKey: 'default', index: 0, file: second }]);
+  const retry = await f.sync.publishRecord('agenda', 'meeting-2');
+  assert.equal(retry.uploaded, 0);
+  assert.equal(f.calls.uploads, 2);
 });
