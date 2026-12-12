@@ -63,3 +63,19 @@ test('refuses to overwrite or remove an existing local record during cloud appli
     /would be removed/
   );
 });
+
+
+test('rejects cloud records routed to the wrong shared module', () => {
+  assert.throws(
+    () => appendModuleRecordsPreservingOrder([], 'agenda', [
+      { id: 'v1', type: 'Próxima visita' }
+    ]),
+    /cannot be stored in agenda/
+  );
+  assert.throws(
+    () => appendModuleRecordsPreservingOrder([], 'next_visit', [
+      { id: 'm1', type: 'Reunión' }
+    ]),
+    /must use the Próxima visita event type/
+  );
+});
