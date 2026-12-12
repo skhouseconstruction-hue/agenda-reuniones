@@ -37,7 +37,8 @@ async function renderSession(user) {
     }
     sessionInfo.textContent = 'Identidad verificada: ' + user.email + '\nOrganización(es): ' +
       active.map((item) => item.organizations.name).join(', ');
-    show('Inicio de sesión correcto. La conexión de los módulos aún está desactivada para proteger los datos existentes.', 'ok');
+    show('Inicio de sesión correcto. Abriendo Agenda-Reuniones…', 'ok');
+    window.location.replace('./index.html');
   } catch (error) {
     sessionInfo.textContent = 'No se pudo verificar la membresía de la organización.';
     show(safeError(error), 'error');
