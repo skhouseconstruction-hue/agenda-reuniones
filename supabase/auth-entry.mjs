@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 const form = $('loginForm'), status = $('status'), loginButton = $('loginButton');
 const panel = $('sessionPanel'), sessionInfo = $('sessionInfo');
 const recoveryForm = $('recoveryForm');
-const volunteersLink = $('volunteersLink');
+const usersLink = $('usersLink');
 const client = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
 });
@@ -22,7 +22,7 @@ function safeError(error) {
 }
 async function renderSession(user) {
   if (!user) {
-    volunteersLink?.classList.add('hidden');
+    usersLink?.classList.add('hidden');
     panel.classList.add('hidden');
     form.classList.remove('hidden');
     return;
@@ -39,14 +39,14 @@ async function renderSession(user) {
     }
     sessionInfo.textContent = 'Identidad verificada: ' + user.email + '\nOrganización(es): ' +
       active.map((item) => item.organizations.name).join(', ');
-    volunteersLink?.classList.add('hidden');
+    usersLink?.classList.add('hidden');
     for (const membership of active) {
       const { data: grants, error: grantError } = await client.from('member_privileges')
         .select('module_key,can_manage')
         .eq('organization_id', membership.organization_id)
         .eq('user_id', user.id).eq('module_key', '*').eq('can_manage', true);
       if (grantError) throw grantError;
-      if (grants?.length) { volunteersLink?.classList.remove('hidden'); break; }
+      if (grants?.length) { usersLink?.classList.remove('hidden'); break; }
     }
     show('Inicio de sesión correcto. La conexión de los módulos aún está desactivada para proteger los datos existentes.', 'ok');
   } catch (error) {
