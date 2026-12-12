@@ -42,7 +42,7 @@ try {
             async updateUser(){return {data:{user},error:null};},
             async signOut(){localStorage.removeItem('agenda-test-authenticated');return {error:null};}
           };
-          return {auth,storage:{from(){return {async upload(){return {data:{},error:null};},async download(){return {data:new Blob(['test']),error:null};},async remove(){return {data:[],error:null};}};}},channel(){return {on(){return this;},subscribe(){return this;}};},from(){const q={select(){return q;},eq(){return q;},order(){return q;},maybeSingle(){return Promise.resolve({data:null,error:null});},insert(){return q;},single(){return Promise.resolve({data:{},error:null});},then(resolve){resolve({data:[{organization_id:'test-org',status:'active',organizations:{id:'test-org',name:'Agenda de prueba'}}],error:null});}};return q;}};
+          return {auth,storage:{from(){return {async upload(){return {data:{},error:null};},async download(){return {data:new Blob(['test']),error:null};},async remove(){return {data:[],error:null};}};}},channel(){return {on(){return this;},subscribe(){return this;}};},from(){const q={select(){return q;},eq(){return q;},order(){return q;},maybeSingle(){return Promise.resolve({data:null,error:null});},insert(){return q;},single(){return Promise.resolve({data:{},error:null});},then(resolve){resolve({data:[{organization_id:'11111111-1111-4111-8111-111111111111',status:'active',organizations:{id:'11111111-1111-4111-8111-111111111111',name:'Agenda de prueba'}}],error:null});}};return q;}};
         }`
       });
     }
