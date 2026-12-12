@@ -1,6 +1,6 @@
 begin;
 
-select plan(10);
+select plan(8);
 
 select has_table('public', 'record_attachments', 'central attachment metadata table exists');
 
