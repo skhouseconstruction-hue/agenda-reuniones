@@ -6,6 +6,7 @@ const $ = (id) => document.getElementById(id);
 const form = $('loginForm'), status = $('status'), loginButton = $('loginButton');
 const panel = $('sessionPanel'), sessionInfo = $('sessionInfo');
 const recoveryForm = $('recoveryForm');
+let verifiedUserEmail = '';
 const client = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
 });
@@ -20,6 +21,7 @@ function safeError(error) {
   return message.length > 220 ? message.slice(0, 220) + '…' : message;
 }
 async function renderSession(user) {
+  verifiedUserEmail = user?.email || '';
   if (!user) {
     panel.classList.add('hidden');
     form.classList.remove('hidden');
@@ -66,7 +68,7 @@ form.addEventListener('submit', async (event) => {
 });
 
 $('forgotButton').addEventListener('click', async () => {
-  const email = $('email').value.trim();
+  const email = $('email').value.trim() || verifiedUserEmail;
   if (!email) { show('Escribe primero tu correo electrónico.', 'error'); return; }
   try {
     await auth.requestPasswordReset(email, window.location.href.split('#')[0]);
