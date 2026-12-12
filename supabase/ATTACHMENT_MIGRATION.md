@@ -42,11 +42,13 @@ RLS usa el helper existente `private.has_module_permission`: ver para listar/des
 7. Solo después de verificar todos los adjuntos, habilitar lectura remota en los visores de cada módulo.
 8. No eliminar blobs locales durante el piloto. La limpieza local será una etapa independiente, explícita y posterior a la reconciliación.
 
-## Estado de esta entrega
+## Estado de esta integración
 
-- La tabla de metadatos, el bucket privado y el helper de acceso están preparados en la rama de la PR #37.
-- Las pruebas unitarias y pgTAP están añadidas.
-- La migración de los blobs existentes desde IndexedDB todavía no está conectada al asistente de respaldo.
-- Los visores y controles actuales de Agenda y Próxima visita todavía leen IndexedDB local; no deben anunciarse como sincronizados entre dispositivos.
-- La biblioteca general, Organizador y Literatura siguen bloqueados hasta definir su ámbito y permisos.
-- La migración SQL nueva no se ha aplicado al proyecto Supabase de producción.
+- El helper de Storage privado y la tabla `record_attachments` están incluidos en esta rama de integración.
+- `app-bridge.js` lee y escribe los almacenes existentes de Reunión de ancianos y Próxima visita sin cambiar sus controles ni sus visores.
+- `attachment-sync.mjs` calcula IDs estables por módulo, registro, slot, nombre, tipo, tamaño y contenido. No depende del orden de los archivos.
+- El botón **Sincronizar adjuntos** revisa registros que ya existen en la nube, sube archivos locales que falten y descarga archivos remotos que falten en el dispositivo. También se ejecuta después de publicar o descargar registros, cuando la migración de metadatos está disponible.
+- Los archivos locales nunca se eliminan. Si la tabla de metadatos todavía no existe, el botón permanece deshabilitado y la sincronización de registros sigue funcionando por separado.
+- Los adjuntos de la biblioteca general de Reunión, Organizador y Literatura siguen fuera de este alcance.
+- La migración SQL de metadatos y las políticas deben pasar CI y revisión antes de aplicarse a producción. No se ha aplicado desde esta integración.
+- El piloto en un segundo dispositivo sigue siendo obligatorio para confirmar permisos, integridad binaria y visualización de PDF, imágenes y videos antes de declarar la función lista para todos.
