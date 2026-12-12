@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { partitionAgendaEvents, combineAgendaEvents } from './event-module-mapper.mjs';
+import { partitionAgendaEvents, combineAgendaEvents, appendModuleRecordsPreservingOrder } from './event-module-mapper.mjs';
 
 test('partitions Próxima visita from other meeting events and preserves objects and IDs', () => {
   const meeting = { id: 10, type: 'Reunión', date: '2026-12-20' };
@@ -35,4 +35,31 @@ test('rejects duplicate IDs before data can be split or combined', () => {
 test('rejects malformed records instead of silently dropping them', () => {
   assert.throws(() => partitionAgendaEvents([{ type: 'Reunión' }]), /non-empty id/);
   assert.throws(() => partitionAgendaEvents([null]), /must be an object/);
+});
+
+
+test('appends cloud-only records while preserving the exact existing event order', () => {
+  const meeting = { id: 'm1', type: 'Reunión' };
+  const visit = { id: 'v1', type: 'Próxima visita' };
+  const anotherMeeting = { id: 'm2', type: 'Asamblea' };
+  const cloudVisit = { id: 'v2', type: 'Próxima visita' };
+  const source = [meeting, visit, anotherMeeting];
+  const result = appendModuleRecordsPreservingOrder(source, 'next_visit', [visit, cloudVisit]);
+  assert.deepEqual(result, [meeting, visit, anotherMeeting, cloudVisit]);
+  assert.equal(result[0], meeting);
+  assert.equal(result[1], visit);
+});
+
+test('refuses to overwrite or remove an existing local record during cloud application', () => {
+  const existing = { id: 'v1', type: 'Próxima visita', notes: 'local' };
+  assert.throws(
+    () => appendModuleRecordsPreservingOrder([existing], 'next_visit', [
+      { id: 'v1', type: 'Próxima visita', notes: 'cloud' }
+    ]),
+    /would be overwritten/
+  );
+  assert.throws(
+    () => appendModuleRecordsPreservingOrder([existing], 'next_visit', []),
+    /would be removed/
+  );
 });
