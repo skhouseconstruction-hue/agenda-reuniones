@@ -7,7 +7,7 @@ does not upload existing local data, and does not change the stable `main` branc
 
 - Supabase Auth identifies each signed-in user.
 - PostgreSQL stores shared records in `public.app_records`, partitioned by organization and module.
-- `member_privileges` represents the privileges configured on each volunteer's record.
+- `member_privileges` represents the privileges configured on each user's record.
 - `private.has_module_permission()` is used by Row Level Security (RLS), so permissions are enforced in PostgreSQL, not only in the UI. It lives outside the exposed Data API schema; authenticated policy evaluation is granted explicitly.
 - `sync_changes` records insert/update/delete operations for later incremental synchronization.
 - Realtime publishes `sync_changes`, an append-only change log containing organization, module, record key, operation, and version. Clients subscribe only after authenticating.
@@ -60,7 +60,7 @@ supabase test db
 ```
 
 Do not connect the application, import user data, or enable production synchronization until:
-1. the schema and RLS policies have been reviewed against the real module and volunteer privilege catalog;
+1. the schema and RLS policies have been reviewed against the real module and user privilege catalog;
 2. the first administrator is provisioned through a trusted owner-only process;
 3. backups and a rollback plan exist for the local-data import;
 4. the app adapter, authentication flow, and local-data import have been implemented and tested separately.
@@ -81,7 +81,7 @@ Do not connect the application, import user data, or enable production synchroni
 - `subscribeModule(moduleKey, onChange, channelName)` for Realtime notifications from the complete `sync_changes` log, including deletions.
 - `unsubscribe(subscription)` for cleanup.
 
-Creation and editing deliberately use separate SQL operations. The former upsert behavior was removed because PostgreSQL upsert may require both INSERT and UPDATE privileges, incorrectly coupling independent volunteer privileges. The adapter never retries an INSERT as an UPDATE or the reverse. RLS errors are returned to the caller.
+Creation and editing deliberately use separate SQL operations. The former upsert behavior was removed because PostgreSQL upsert may require both INSERT and UPDATE privileges, incorrectly coupling independent user privileges. The adapter never retries an INSERT as an UPDATE or the reverse. RLS errors are returned to the caller.
 
 The adapter is deliberately not imported by `index.html` or any current application entry point. It does not create a client, manage credentials, migrate local data, or bypass RLS. Every read/write is scoped to the supplied organization ID, but the database policies—not this client-side filter—are the security boundary. The application must authenticate first and must not allow an untrusted user to choose an arbitrary organization ID.
 
@@ -93,7 +93,7 @@ See [DATA_INVENTORY.md](./DATA_INVENTORY.md) for the preliminary inventory of lo
 
 ## Module and privacy mapping
 
-See [MODULE_MAPPING.md](./MODULE_MAPPING.md) for the source-grounded module catalog, proposed stable keys, record identity rules, privacy boundaries, and the Voluntarios/Privilegios integration gap found in the current `main` source. Do not import modules marked pending or private until their scope and RLS model are approved.
+See [MODULE_MAPPING.md](./MODULE_MAPPING.md) for the source-grounded module catalog, proposed stable keys, record identity rules, privacy boundaries, and the Usuarios/Privilegios integration gap found in the current `main` source. Do not import modules marked pending or private until their scope and RLS model are approved.
 
 ## Still to implement
 
@@ -103,7 +103,7 @@ See [MODULE_MAPPING.md](./MODULE_MAPPING.md) for the source-grounded module cata
 - Conflict handling and safe incremental pull/push using `sync_changes`.
 - A one-time, idempotent import with backup and per-record reconciliation.
 - Private Storage buckets and file policies for IndexedDB attachments.
-- Volunteer/turn assignment rules and fine-grained privilege mapping.
+- User management interface and fine-grained module privilege mapping.
 - End-to-end remote authorization, browser regression, and load tests.
 
 The current schema is a foundation, not a production-ready deployment. No claim is made that it has passed remote or concurrent-load testing.
