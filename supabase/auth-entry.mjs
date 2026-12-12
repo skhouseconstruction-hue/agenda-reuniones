@@ -17,13 +17,13 @@ const client = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
 const auth = createAgendaAuth({ client });
 const recoveryParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
 const queryParams = new URLSearchParams(window.location.search);
-const isPasswordRecoveryUrl = recoveryParams.get('type') === 'recovery' || queryParams.get('type') === 'recovery';
+const isPasswordRecoveryUrl = ['recovery', 'invite'].includes(recoveryParams.get('type') || '') ||\n  ['recovery', 'invite'].includes(queryParams.get('type') || '');
 
 function showRecoveryForm() {
   form.classList.add('hidden');
   panel.classList.add('hidden');
   recoveryForm.classList.remove('hidden');
-  show('El enlace fue validado. Escribe y confirma tu nueva contraseña.', 'ok');
+  show(recoveryParams.get('type') === 'invite' || queryParams.get('type') === 'invite'\n    ? 'Invitación validada. Crea una contraseña para activar tu cuenta.'\n    : 'El enlace fue validado. Escribe y confirma tu nueva contraseña.', 'ok');
 }
 
 function show(message, kind = '') {
@@ -154,7 +154,7 @@ $('signOutButton').addEventListener('click', async () => {
 // while it processes the email link during client initialization; subscribing
 // afterwards loses that event and leaves updateUser without a recovery session.
 const authSubscription = auth.onSessionChange(({ event }) => {
-  if (event === 'PASSWORD_RECOVERY') {
+  if (event === 'PASSWORD_RECOVERY' || (isPasswordRecoveryUrl && event === 'SIGNED_IN')) {
     showRecoveryForm();
   } else if (event === 'SIGNED_OUT') {
     recoveryForm.classList.add('hidden');
