@@ -47,7 +47,7 @@ No dividir estos tipos en tablas/módulos distintos hasta que se confirme que re
 
 El requisito funcional es que el administrador configure los privilegios dentro de la ficha de cada usuario y que esos privilegios gobiernen la interfaz y el servidor. La base SQL ya tiene `member_privileges` con `module_key`, `can_view`, `can_create`, `can_update`, `can_delete` y `can_manage`; las políticas RLS consultan esos permisos.
 
-**Hallazgo importante:** en la rama `main` inspeccionada de este repositorio no se encontró un módulo, pantalla ni estructura de datos identificable como `Voluntarios` o `Privilegios`. Por tanto, no es seguro conectar todavía `member_privileges` a una interfaz supuesta ni crear una pantalla paralela. La integración deberá reutilizar la módulo Usuarios existente cuando su código fuente esté disponible en esta base de trabajo, o incorporar el módulo aprobado por separado.
+**Hallazgo importante:** en la rama `main` inspeccionada de este repositorio no se encontró un módulo, pantalla ni estructura de datos identificable como `Usuarios` o `Privilegios`. Por tanto, no es seguro conectar todavía `member_privileges` a una interfaz supuesta ni crear una pantalla paralela. La integración deberá reutilizar el módulo Usuarios existente cuando su código fuente esté disponible en esta base de trabajo, o incorporar el módulo aprobado por separado.
 
 Propuesta de claves de permiso para revisión, no activadas:
 - `agenda`
@@ -58,7 +58,7 @@ Propuesta de claves de permiso para revisión, no activadas:
 - `organizer`
 - `literature`
 
-El comodín `*` queda reservado para administrador explícito de la organización, no para asignarlo automáticamente a voluntarios. `Hombre clave` es un privilegio funcional de persona para la asignación de turnos; no debe convertirse por sí solo en permiso administrativo ni equivaler a `can_manage`.
+El comodín `*` queda reservado para administrador explícito de la organización, no para asignarlo automáticamente a usuarios. Los permisos administrativos se limitan a las acciones configuradas por módulo.
 
 ## 5. Privacidad y brechas de esquema
 
