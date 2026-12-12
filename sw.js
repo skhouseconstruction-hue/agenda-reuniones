@@ -1,4 +1,4 @@
-const CACHE = 'mi-agenda-v53';
+const CACHE = 'mi-agenda-v54';
 const PRECACHE = ['./index.html','./literatura.js','./manifest.json'];
 
 self.addEventListener('install', event => {
@@ -23,6 +23,12 @@ self.addEventListener('fetch', event => {
       }
       return response;
     }).catch(()=>caches.match('./index.html')));
+    return;
+  }
+  // Authentication modules must always come from the network so an old
+  // cached login/recovery handler cannot survive a published correction.
+  if(url.pathname.includes('/supabase/')){
+    event.respondWith(fetch(request,{cache:'no-store'}));
     return;
   }
   if(url.pathname.endsWith('/literatura.js')){
