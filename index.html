@@ -3102,5 +3102,67 @@ async function del(id){if(!confirm('¿Eliminar esta actividad?'))return;const pr
 })();
 </script>
 <script src="literatura.js?v=26"></script>
+
+<style id="agendaAuthGateStyles">
+#agendaAuthGate{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;padding:22px;background:rgba(12,28,52,.72);font-family:Arial,sans-serif}
+#agendaAuthGate[hidden]{display:none!important}
+#agendaAuthGate .aag-card{width:min(100%,430px);padding:28px;background:#fff;border-radius:20px;box-shadow:0 18px 60px #0003;color:#20334d}
+#agendaAuthGate h1{font-size:24px;margin:0 0 8px;color:#17345f}
+#agendaAuthGate p{color:#66758a;line-height:1.45}
+#agendaAuthGate label{display:block;font-size:13px;font-weight:700;margin:15px 0 6px}
+#agendaAuthGate input{width:100%;padding:13px;border:1px solid #ccd7e5;border-radius:10px;font:inherit}
+#agendaAuthGate button{width:100%;padding:13px;margin-top:13px;border:0;border-radius:10px;background:#174f91;color:#fff;font-weight:700}
+#agendaAuthGate button.aag-secondary{background:#edf3fa;color:#23466f}
+#agendaAuthGate .aag-status{margin-top:14px;padding:11px;border-radius:9px;background:#f3f6fb;font-size:13px;white-space:pre-wrap;line-height:1.45}
+#agendaAuthGate .aag-status.error{background:#fff0f0;color:#9a2828}
+#agendaAuthGate .aag-status.ok{background:#edf8f0;color:#23613a}
+</style>
+<section id="agendaAuthGate" aria-modal="true" role="dialog" aria-labelledby="aagTitle">
+ <div class="aag-card">
+  <div style="font-size:12px;font-weight:800;letter-spacing:.04em;color:#31577f">MI AGENDA</div>
+  <h1 id="aagTitle">Iniciar sesión</h1>
+  <p>Accede con tu cuenta de Agenda-Reuniones para abrir tu agenda.</p>
+  <form id="aagLoginForm">
+   <label for="aagEmail">Correo electrónico</label><input id="aagEmail" type="email" autocomplete="username" required>
+   <label for="aagPassword">Contraseña</label><input id="aagPassword" type="password" autocomplete="current-password" required>
+   <button id="aagLoginButton" type="submit">Entrar</button>
+  </form>
+  <div id="aagStatus" class="aag-status" role="status" aria-live="polite">Comprobando tu sesión…</div>
+  <button id="aagSignOut" class="aag-secondary" type="button" hidden>Cerrar sesión</button>
+  <p style="font-size:12px;margin-bottom:0">¿No recuerdas tu contraseña? <a href="./acceso.html">Recupérala aquí</a>.</p>
+ </div>
+</section>
+<script type="module">
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './supabase/public-config.mjs';
+const gate=document.getElementById('agendaAuthGate');
+const form=document.getElementById('aagLoginForm');
+const status=document.getElementById('aagStatus');
+const signOut=document.getElementById('aagSignOut');
+const loginButton=document.getElementById('aagLoginButton');
+const client=createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+function message(text,kind=''){status.textContent=text;status.className='aag-status'+(kind?' '+kind:'');}
+async function validateUser(user){
+ if(!user){gate.hidden=false;form.hidden=false;signOut.hidden=true;message('Inicia sesión para continuar.');return false;}
+ form.hidden=true;message('Verificando tu cuenta y organización…');
+ const {data,error}=await client.from('organization_members').select('status, organizations(name)').eq('user_id',user.id).eq('status','active');
+ if(error){form.hidden=false;gate.hidden=false;message('No se pudo verificar tu acceso: '+error.message,'error');return false;}
+ const memberships=(data||[]).filter(x=>x.status==='active'&&x.organizations);
+ if(!memberships.length){form.hidden=false;gate.hidden=false;message('Tu cuenta está autenticada, pero no tiene una organización activa. Contacta al administrador.','error');return false;}
+ message('Sesión iniciada: '+(user.email||'')+'\nOrganización: '+memberships.map(x=>x.organizations.name).join(', '),'ok');
+ signOut.hidden=false;gate.hidden=true;return true;
+}
+form.addEventListener('submit',async event=>{
+ event.preventDefault();loginButton.disabled=true;message('Verificando credenciales…');
+ try{const {data,error}=await client.auth.signInWithPassword({email:document.getElementById('aagEmail').value.trim(),password:document.getElementById('aagPassword').value});if(error)throw error;document.getElementById('aagPassword').value='';await validateUser(data.user);}
+ catch(error){message(error.message||'No fue posible iniciar sesión.','error');}
+ finally{loginButton.disabled=false;}
+});
+signOut.addEventListener('click',async()=>{signOut.disabled=true;try{const {error}=await client.auth.signOut({scope:'local'});if(error)throw error;await validateUser(null);}catch(error){message(error.message||'No fue posible cerrar sesión.','error');}finally{signOut.disabled=false;}});
+const {data:{session},error}=await client.auth.getSession();
+if(error){gate.hidden=false;message(error.message,'error');}else await validateUser(session?.user||null);
+client.auth.onAuthStateChange((_event,session)=>{if(!session)void validateUser(null);});
+</script>
+
 </body>
 </html>
