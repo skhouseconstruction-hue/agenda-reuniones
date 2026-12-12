@@ -53,13 +53,18 @@ export function createAgendaSyncAdapter({ client, organizationId }) {
         throw new RangeError('limit must be an integer between 1 and 1000.');
       }
       let query = client.from('app_records')
-        .select('id, organization_id, module_key, record_key, data, version, created_at, updated_at')
+        .select('id, organization_id, module_key, record_key, data, version, created_at, updated_at', { count: 'exact' })
         .eq('organization_id', orgId)
         .eq('module_key', key)
         .order('updated_at', { ascending: true })
         .limit(limit);
       if (since) query = query.gt('updated_at', since);
-      return unwrap(query);
+      const { data, error, count } = await query;
+      if (error) throw error;
+      if (Number.isInteger(count) && count > limit) {
+        throw new RangeError('El módulo contiene más de ' + limit + ' registros; la vista previa se detuvo para evitar una sincronización incompleta.');
+      }
+      return data;
     },
 
     async pullChanges({ afterId = 0, limit = 500 } = {}) {
