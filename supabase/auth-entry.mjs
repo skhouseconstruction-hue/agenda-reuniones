@@ -6,6 +6,7 @@ const $ = (id) => document.getElementById(id);
 const form = $('loginForm'), status = $('status'), loginButton = $('loginButton');
 const panel = $('sessionPanel'), sessionInfo = $('sessionInfo');
 const recoveryForm = $('recoveryForm');
+let verifiedUserEmail = '';
 const client = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
 });
@@ -20,6 +21,7 @@ function safeError(error) {
   return message.length > 220 ? message.slice(0, 220) + '…' : message;
 }
 async function renderSession(user) {
+  verifiedUserEmail = user?.email || '';
   if (!user) {
     panel.classList.add('hidden');
     form.classList.remove('hidden');
@@ -30,14 +32,19 @@ async function renderSession(user) {
   try {
     const memberships = await auth.listMyOrganizations();
     const active = memberships.filter((item) => item.status === 'active' && item.organizations);
-    if (!active.length) {
-      sessionInfo.textContent = 'Sesión iniciada, pero esta cuenta no tiene una organización activa. Solicita al administrador que revise tu membresía.';
-      show('Acceso autenticado; membresía pendiente de revisión.', 'error');
+    if (active.length !== 1) {
+      sessionInfo.textContent = active.length
+        ? 'Esta cuenta tiene más de una organización activa. El administrador debe definir cuál corresponde a esta aplicación.'
+        : 'Sesión iniciada, pero esta cuenta no tiene una organización activa. Solicita al administrador que revise tu membresía.';
+      show(active.length
+        ? 'Acceso detenido: hay varias organizaciones activas.'
+        : 'Acceso autenticado; membresía pendiente de revisión.', 'error');
       return;
     }
-    sessionInfo.textContent = 'Identidad verificada: ' + user.email + '\nOrganización(es): ' +
-      active.map((item) => item.organizations.name).join(', ');
-    show('Inicio de sesión correcto. La conexión de los módulos aún está desactivada para proteger los datos existentes.', 'ok');
+    sessionInfo.textContent = 'Identidad verificada: ' + user.email + '\nOrganización: ' +
+      active[0].organizations.name;
+    show('Inicio de sesión correcto. Abriendo Agenda-Reuniones…', 'ok');
+    window.location.replace('./index.html');
   } catch (error) {
     sessionInfo.textContent = 'No se pudo verificar la membresía de la organización.';
     show(safeError(error), 'error');
@@ -61,7 +68,7 @@ form.addEventListener('submit', async (event) => {
 });
 
 $('forgotButton').addEventListener('click', async () => {
-  const email = $('email').value.trim();
+  const email = $('email').value.trim() || verifiedUserEmail;
   if (!email) { show('Escribe primero tu correo electrónico.', 'error'); return; }
   try {
     await auth.requestPasswordReset(email, window.location.href.split('#')[0]);
