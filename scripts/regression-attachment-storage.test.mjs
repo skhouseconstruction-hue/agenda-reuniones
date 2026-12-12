@@ -40,10 +40,10 @@ test('downloads and removes only the attachment path', async () => {
   assert.deepEqual(calls[1], { op: 'remove', paths: [path] });
 });
 
-test('rejects path traversal and invalid organization identifiers', () => {
+test('rejects path traversal and invalid organization identifiers', async () => {
   const { storage } = fixture();
-  assert.throws(() => storage.upload({ moduleKey: '../other', recordKey: 'x', file }), /moduleKey/);
-  assert.rejects(storage.download({ moduleKey: 'agenda', recordKey: 'x', attachment: { bucket: 'public', fileId: 'x', name: 'x' } }), /metadata/);
+  await assert.rejects(storage.upload({ moduleKey: '../other', recordKey: 'x', file }), /moduleKey/);
+  await assert.rejects(storage.download({ moduleKey: 'agenda', recordKey: 'x', attachment: { bucket: 'public', fileId: 'x', name: 'x' } }), /metadata/);
   assert.throws(() => createAttachmentStorage({ client: { storage: { from() {} } }, organizationId: 'not-a-uuid' }), /UUID/);
 });
 
