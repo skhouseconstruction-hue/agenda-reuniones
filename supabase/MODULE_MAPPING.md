@@ -43,11 +43,11 @@ No dividir estos tipos en tablas/módulos distintos hasta que se confirme que re
 - Respaldos `*_backup_v1`: solo recuperación local; no importarlos como registros.
 - Preferencia `mi_agenda_servicio_vista_previa_inicio_v1`: configuración local; no sincronizar.
 
-## 4. Privilegios desde Voluntarios
+## 4. Privilegios por usuario
 
-El requisito funcional es que el administrador configure los privilegios dentro de la ficha de cada voluntario y que esos privilegios gobiernen la interfaz y el servidor. La base SQL ya tiene `member_privileges` con `module_key`, `can_view`, `can_create`, `can_update`, `can_delete` y `can_manage`; las políticas RLS consultan esos permisos.
+El requisito funcional es que el administrador configure los privilegios dentro de la ficha de cada usuario y que esos privilegios gobiernen la interfaz y el servidor. La base SQL ya tiene `member_privileges` con `module_key`, `can_view`, `can_create`, `can_update`, `can_delete` y `can_manage`; las políticas RLS consultan esos permisos.
 
-**Hallazgo importante:** en la rama `main` inspeccionada de este repositorio no se encontró un módulo, pantalla ni estructura de datos identificable como `Voluntarios` o `Privilegios`. Por tanto, no es seguro conectar todavía `member_privileges` a una interfaz supuesta ni crear una pantalla paralela. La integración deberá reutilizar la ficha Voluntarios existente cuando su código fuente esté disponible en esta base de trabajo, o incorporar el módulo aprobado por separado.
+**Hallazgo importante:** en la rama `main` inspeccionada de este repositorio no se encontró un módulo, pantalla ni estructura de datos identificable como `Voluntarios` o `Privilegios`. Por tanto, no es seguro conectar todavía `member_privileges` a una interfaz supuesta ni crear una pantalla paralela. La integración deberá reutilizar la módulo Usuarios existente cuando su código fuente esté disponible en esta base de trabajo, o incorporar el módulo aprobado por separado.
 
 Propuesta de claves de permiso para revisión, no activadas:
 - `agenda`
