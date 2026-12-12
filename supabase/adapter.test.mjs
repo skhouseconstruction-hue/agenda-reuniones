@@ -54,6 +54,9 @@ test('pullModule rejects an over-limit result instead of silently truncating it'
  const originalFrom=client.from.bind(client);
  client.from=(table)=>{
   const query=originalFrom(table);
+  query.order=()=>query;
+  query.limit=()=>query;
+  query.gt=()=>query;
   query.then=(resolve)=>resolve({data:[],error:null,count:1001});
   return query;
  };
