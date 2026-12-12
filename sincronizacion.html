@@ -54,12 +54,14 @@ const LOCAL_KEYS = [
   'mi_agenda_servicio_v1','mi_agenda_servicio_backup_v1','mi_agenda_servicio_perfil_v1',
   'mi_agenda_servicio_vista_previa_inicio_v1',
   'mi_agenda_estudios_v1','mi_agenda_estudios_backup_v1',
-  'miAgendaLiteraturaRows_v1','miAgendaLiteraturaProgramas_v1'
+  'miAgendaLiteraturaRows_v1','miAgendaLiteraturaProgramas_v1',
+  'miAgendaPersonalEntries_v1','miAgendaOrganizerRows_v1'
 ];
 const ATTACHMENT_DBS = [
   {name:'mi_agenda_elder_files_v1',expectedStores:['files']},
   {name:'mi_agenda_next_visit_media_v1',expectedStores:['media']},
-  {name:'miAgendaLiteraturaFiles_v1',expectedStores:['attachments']}
+  {name:'miAgendaLiteraturaFiles_v1',expectedStores:['attachments']},
+  {name:'miAgendaOrganizerFiles_v1',expectedStores:['attachments']}
 ];
 let user=null, memberships=[], selectedOrg=null, backupDone=false, scan=null;
 
