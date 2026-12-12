@@ -24,15 +24,37 @@ let browser;
 try {
   browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 844 } });
-  // Datos y almacenamiento pertenecen exclusivamente a este contexto efímero.
+  // Supabase se simula dentro del navegador: nunca se usa una cuenta ni datos reales.
+  // El test verifica tanto el rechazo sin sesión como la entrada con sesión y membresía.
+  await context.route('https://esm.sh/@supabase/supabase-js@2', route => route.fulfill({
+    status: 200,
+    contentType: 'text/javascript',
+    body: `export function createClient(){
+      const user={id:'browser-smoke-user',email:'smoke@example.invalid'};
+      const auth={
+        async getSession(){return {data:{session:localStorage.getItem('agenda-test-authenticated')==='yes'?{user}:null},error:null};},
+        onAuthStateChange(){return {data:{subscription:{unsubscribe(){}}}};},
+        async signInWithPassword(){return {data:{user},error:null};},
+        async signOut(){localStorage.removeItem('agenda-test-authenticated');return {error:null};}
+      };
+      return {auth,from(){const q={select(){return q;},eq(){return q;},then(resolve){resolve({data:[{organization_id:'test-org',status:'active',organizations:{id:'test-org',name:'Agenda de prueba'}}],error:null});}};return q;}};
+    }`
+  }));
   await context.route('https://**/*', route => route.abort());
+  const unauthPage = await context.newPage();
+  await unauthPage.goto('http://127.0.0.1:4173/', { waitUntil: 'load' });
+  await unauthPage.waitForURL('**/acceso.html');
+  await unauthPage.locator('#loginForm').waitFor({ state: 'visible' });
+  await unauthPage.close();
+  console.log('✓ Acceso: sin sesión, la entrada principal redirige a iniciar sesión.');
+
   const page = await context.newPage();
+  await page.addInitScript(() => localStorage.setItem('agenda-test-authenticated', 'yes'));
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error.message));
   await page.goto('http://127.0.0.1:4173/', { waitUntil: 'load' });
 
-  // La versión actual entra directamente a Mi Agenda; el selector inicial está
-  // deliberadamente oculto por startup-chooser-no-flash.
+  // Con sesión y membresía activa simuladas, el guard permite mostrar la aplicación.
   await page.locator('.app').waitFor({ state: 'visible' });
   await page.locator('#home').waitFor({ state: 'visible' });
   if (await page.locator('#agendaChooser').isVisible()) {
