@@ -17,12 +17,12 @@ small{color:#68778c}.hidden{display:none!important}ul{padding-left:20px;color:#5
 </head>
 <body>
 <main class="wrap">
-<h1>Respaldo y migración segura</h1>
+<h1>Respaldo local inventariado</h1>
 <p>Esta herramienta prepara la transferencia de tus registros desde este dispositivo hacia la base central de Mi Agenda. No elimina ni modifica tus datos locales.</p>
 <div id="identity" class="status">Verificando tu sesión…</div>
 <section class="step">
-<h2>1. Crear un respaldo completo de este navegador</h2>
-<p>Guarda las claves de datos de Mi Agenda y los archivos de sus bases IndexedDB conocidas. El respaldo excluye tokens de autenticación.</p>
+<h2>1. Crear un respaldo de los datos inventariados</h2>
+<p>Guarda las claves y bases de datos identificadas hasta ahora. No equivale a un respaldo completo de todos los módulos. El respaldo excluye tokens de autenticación.</p>
 <button id="backupButton" disabled>Descargar respaldo</button>
 <div id="backupStatus" class="status">Esperando verificación de sesión.</div>
 </section>
@@ -64,22 +64,38 @@ let user=null, memberships=[], selectedOrg=null, backupDone=false, scan=null;
 function status(id,message,kind=''){const el=$(id);el.textContent=message;el.className='status'+(kind?' '+kind:'');}
 function bytesToBase64(buffer){let binary='';const bytes=new Uint8Array(buffer);for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));return btoa(binary);}
 async function encodeValue(value){
+  if(value instanceof File)return {$type:'File',name:value.name,mime:value.type||'application/octet-stream',size:value.size,lastModified:value.lastModified,base64:bytesToBase64(await value.arrayBuffer())};
   if(value instanceof Blob)return {$type:'Blob',mime:value.type||'application/octet-stream',size:value.size,base64:bytesToBase64(await value.arrayBuffer())};
   if(value instanceof Date)return {$type:'Date',value:value.toISOString()};
+  if(value instanceof ArrayBuffer)return {$type:'ArrayBuffer',base64:bytesToBase64(value)};
+  if(ArrayBuffer.isView(value))return {$type:'TypedArray',name:value.constructor.name,base64:bytesToBase64(value.buffer.slice(value.byteOffset,value.byteOffset+value.byteLength))};
   if(Array.isArray(value))return Promise.all(value.map(encodeValue));
   if(value&&typeof value==='object'){const out={};for(const [k,v] of Object.entries(value))out[k]=await encodeValue(v);return out;}
   return value;
 }
-function openDb(name){return new Promise((resolve,reject)=>{const req=indexedDB.open(name);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);req.onupgradeneeded=()=>{req.transaction.abort();reject(new Error('La base '+name+' no existe en este dispositivo.'));};});}
-async function readDb(name){
-  let db;try{db=await openDb(name);}catch(e){if(String(e?.message||'').includes('no existe'))return {name,stores:[],records:0};throw e;}
+async function readDb(spec){
+  const name=spec.name;
+  if(typeof indexedDB.databases!=='function')return {name,available:false,reason:'Este navegador no permite inventariar IndexedDB de forma segura.',stores:[],records:0};
+  const known=await indexedDB.databases();
+  if(!known.some(item=>item.name===name))return {name,available:true,exists:false,stores:[],records:0};
+  const db=await new Promise((resolve,reject)=>{
+    const req=indexedDB.open(name);
+    req.onsuccess=()=>resolve(req.result);
+    req.onerror=()=>reject(req.error||new Error('No se pudo abrir '+name));
+    req.onupgradeneeded=()=>{req.transaction.abort();reject(new Error('La estructura de '+name+' cambió durante la lectura.'));};
+  });
   try{
     const stores=[];
     for(const storeName of Array.from(db.objectStoreNames)){
-      const rows=await new Promise((resolve,reject)=>{const tx=db.transaction(storeName,'readonly'),req=tx.objectStore(storeName).getAll();req.onsuccess=()=>resolve(req.result||[]);req.onerror=()=>reject(req.error);});
+      const rows=await new Promise((resolve,reject)=>{
+        const tx=db.transaction(storeName,'readonly'),req=tx.objectStore(storeName).getAll();
+        req.onsuccess=()=>resolve(req.result||[]);
+        req.onerror=()=>reject(req.error);
+      });
       stores.push({name:storeName,records:rows.length,values:await Promise.all(rows.map(encodeValue))});
     }
-    return {name,stores,records:stores.reduce((n,s)=>n+s.records,0)};
+    const missing=spec.expectedStores.filter(store=>!db.objectStoreNames.contains(store));
+    return {name,available:true,exists:true,missingExpectedStores:missing,stores,records:stores.reduce((n,x)=>n+x.records,0)};
   }finally{db.close();}
 }
 async function fetchAll(query){
@@ -124,8 +140,8 @@ async function backup(){
   $('backupButton').disabled=true;
   try{
     const local={};for(const key of LOCAL_KEYS){const value=localStorage.getItem(key);if(value!==null)local[key]=value;}
-    const dbs=[];for(const name of ATTACHMENT_DBS)dbs.push(await readDb(name));
-    const payload={format:'mi-agenda-local-backup',version:1,createdAt:new Date().toISOString(),origin:location.origin,account:user.email,localStorage:local,indexedDB:dbs};
+    const dbs=[];for(const spec of ATTACHMENT_DBS)dbs.push(await readDb(spec));
+    const payload={format:'mi-agenda-local-backup',version:2,createdAt:new Date().toISOString(),origin:location.origin,account:user.email,localStorage:local,indexedDB:dbs,coverage:{localStorageKeys:LOCAL_KEYS,indexedDBDatabases:ATTACHMENT_DBS.map(x=>x.name),complete:false,note:'Respaldo inventariado; no representa una migración ni sincronización completa de todos los módulos.'}};
     const json=JSON.stringify(payload);if(json.length>150*1024*1024)throw new Error('El respaldo supera 150 MB. Se requiere un respaldo de archivos por partes antes de continuar.');
     downloadJson('Mi_Agenda_Respaldo_'+new Date().toISOString().replace(/[:.]/g,'-')+'.json',payload);
     backupDone=true;$('scanButton').disabled=false;
@@ -141,17 +157,17 @@ async function analyze(){
     if(!raw)throw new Error('No se encontró el almacenamiento local de Agenda en este dispositivo.');
     const parsed=JSON.parse(raw),events=Array.isArray(parsed)?parsed:parsed?.events;
     if(!Array.isArray(events))throw new Error('El contenido local de Agenda no tiene la estructura esperada. No se importó nada.');
-    const dbs=[];for(const name of ATTACHMENT_DBS)dbs.push(await readDb(name));
-    const attachments=dbs.reduce((n,d)=>n+d.records,0);
+    const dbs=[];for(const spec of ATTACHMENT_DBS)dbs.push(await readDb(spec));
+    const attachments=dbs.reduce((n,d)=>n+d.records,0);\n    const inventoryIncomplete=dbs.some(d=>!d.available||(d.missingExpectedStores||[]).length>0);
     const ids=new Set();for(const e of events){if(!e||e.id==null)throw new Error('Se encontró un registro sin identificador. No se importó nada.');const id=String(e.id);if(ids.has(id))throw new Error('Se encontraron identificadores duplicados ('+id+'). No se importó nada.');ids.add(id);}
-    scan={events,attachments};
+    scan={events,attachments,inventoryIncomplete};
     status('scanStatus','Registros de Agenda detectados: '+events.length+'\nAdjuntos encontrados en IndexedDB: '+attachments+'\nIdentificadores: válidos y únicos\n'+(attachments?'La importación queda bloqueada hasta migrar los archivos adjuntos de forma segura.':'No se detectaron archivos adjuntos en las bases inventariadas.'),attachments?'error':'ok');
     $('importButton').disabled=attachments>0||events.length===0;
   }catch(e){scan=null;$('importButton').disabled=true;status('scanStatus',e.message||String(e),'error');}
   finally{$('scanButton').disabled=false;}
 }
 async function importAgenda(){
-  if(!scan||scan.attachments||!backupDone)return;
+  if(!scan||scan.inventoryIncomplete||scan.attachments||!backupDone)return;
   if(!confirm('Se agregarán a la organización únicamente los registros de Agenda que aún no existan. No se sobrescribirá ni borrará ningún registro remoto. ¿Continuar?'))return;
   $('importButton').disabled=true;
   try{
