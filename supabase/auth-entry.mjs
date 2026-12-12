@@ -68,13 +68,28 @@ form.addEventListener('submit', async (event) => {
   }
 });
 
-$('forgotButton').addEventListener('click', async () => {
-  const email = $('email').value.trim() || verifiedUserEmail;
-  if (!email) { show('Escribe primero tu correo electrónico.', 'error'); return; }
+const forgotButton = $('forgotButton');
+forgotButton.addEventListener('click', async () => {
+  forgotButton.disabled = true;
+  show('Preparando la recuperación de contraseña…');
   try {
-    await auth.requestPasswordReset(email, window.location.href.split('#')[0]);
-    show('Si la cuenta existe, recibirás instrucciones para recuperar la contraseña.', 'ok');
-  } catch (error) { show(safeError(error), 'error'); }
+    // Read the current authenticated user directly. The email input is hidden
+    // when a session is already active, so it cannot be the only email source.
+    const { data, error } = await client.auth.getUser();
+    if (error) throw error;
+    const email = data.user?.email || verifiedUserEmail || $('email').value.trim();
+    if (!email) {
+      show('No encontramos un correo asociado a esta sesión. Cierra sesión solo en este dispositivo e introduce tu correo para continuar.', 'error');
+      return;
+    }
+    verifiedUserEmail = email;
+    await auth.requestPasswordReset(email, new URL('./acceso.html', window.location.href).href);
+    show('Solicitud enviada. Revisa la bandeja de entrada y la carpeta de correo no deseado. Abre el enlace desde este dispositivo para crear tu nueva contraseña.', 'ok');
+  } catch (error) {
+    show('No se pudo enviar la solicitud: ' + safeError(error), 'error');
+  } finally {
+    forgotButton.disabled = false;
+  }
 });
 
 recoveryForm.addEventListener('submit', async (event) => {
