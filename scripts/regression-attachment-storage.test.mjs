@@ -43,7 +43,7 @@ test('downloads and removes only the attachment path', async () => {
 test('rejects path traversal and invalid organization identifiers', () => {
   const { storage } = fixture();
   assert.throws(() => storage.upload({ moduleKey: '../other', recordKey: 'x', file }), /moduleKey/);
-  assert.throws(() => storage.download({ moduleKey: 'agenda', recordKey: 'x', attachment: { bucket: 'public', fileId: 'x', name: 'x' } }), /metadata/);
+  assert.rejects(storage.download({ moduleKey: 'agenda', recordKey: 'x', attachment: { bucket: 'public', fileId: 'x', name: 'x' } }), /metadata/);
   assert.throws(() => createAttachmentStorage({ client: { storage: { from() {} } }, organizationId: 'not-a-uuid' }), /UUID/);
 });
 
