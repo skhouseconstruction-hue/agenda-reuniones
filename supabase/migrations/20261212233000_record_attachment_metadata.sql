@@ -49,7 +49,8 @@ create policy record_attachments_insert_by_module_permission
   on public.record_attachments for insert to authenticated
   with check (
     uploaded_by = (select auth.uid())
-    and private.has_module_permission(organization_id, module_key, 'create')
+    and (private.has_module_permission(organization_id, module_key, 'create')
+      or private.has_module_permission(organization_id, module_key, 'update'))
   );
 
 drop policy if exists record_attachments_delete_by_module_permission on public.record_attachments;
@@ -79,7 +80,8 @@ with check (
   bucket_id = 'mi-agenda-private'
   and cardinality(storage.foldername(name)) >= 3
   and (storage.foldername(name))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-  and private.has_module_permission((storage.foldername(name))[1]::uuid, (storage.foldername(name))[2], 'create')
+  and (private.has_module_permission((storage.foldername(name))[1]::uuid, (storage.foldername(name))[2], 'create')
+    or private.has_module_permission((storage.foldername(name))[1]::uuid, (storage.foldername(name))[2], 'update'))
   and exists (
     select 1 from public.app_records r
     where r.organization_id = (storage.foldername(name))[1]::uuid
