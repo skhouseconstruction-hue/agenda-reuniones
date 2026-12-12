@@ -7,7 +7,7 @@ does not upload existing local data, and does not change the stable `main` branc
 
 - Supabase Auth identifies each signed-in user.
 - PostgreSQL stores shared records in `public.app_records`, partitioned by organization and module.
-- `member_privileges` represents the privileges configured on each volunteer's record.
+- `member_privileges` represents the privileges configured on each user's record.
 - `private.has_module_permission()` is used by Row Level Security (RLS), so permissions are enforced in PostgreSQL, not only in the UI. It lives outside the exposed Data API schema; authenticated policy evaluation is granted explicitly.
 - `sync_changes` records insert/update/delete operations for later incremental synchronization.
 - Realtime publishes `sync_changes`, an append-only change log containing organization, module, record key, operation, and version. Clients subscribe only after authenticating.
@@ -93,7 +93,7 @@ See [DATA_INVENTORY.md](./DATA_INVENTORY.md) for the preliminary inventory of lo
 
 ## Module and privacy mapping
 
-See [MODULE_MAPPING.md](./MODULE_MAPPING.md) for the source-grounded module catalog, proposed stable keys, record identity rules, privacy boundaries, and the Voluntarios/Privilegios integration gap found in the current `main` source. Do not import modules marked pending or private until their scope and RLS model are approved.
+See [MODULE_MAPPING.md](./MODULE_MAPPING.md) for the source-grounded module catalog, proposed stable keys, record identity rules, privacy boundaries, and the Usuarios/Privilegios integration gap found in the current `main` source. Do not import modules marked pending or private until their scope and RLS model are approved.
 
 ## Still to implement
 
