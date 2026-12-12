@@ -17,13 +17,15 @@ const client = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
 const auth = createAgendaAuth({ client });
 const recoveryParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
 const queryParams = new URLSearchParams(window.location.search);
-const isPasswordRecoveryUrl = ['recovery', 'invite'].includes(recoveryParams.get('type') || '') ||\n  ['recovery', 'invite'].includes(queryParams.get('type') || '');
+const isPasswordRecoveryUrl = ['recovery', 'invite'].includes(recoveryParams.get('type') || '') ||
+  ['recovery', 'invite'].includes(queryParams.get('type') || '');
 
 function showRecoveryForm() {
   form.classList.add('hidden');
   panel.classList.add('hidden');
   recoveryForm.classList.remove('hidden');
-  show(recoveryParams.get('type') === 'invite' || queryParams.get('type') === 'invite'\n    ? 'Invitación validada. Crea una contraseña para activar tu cuenta.'\n    : 'El enlace fue validado. Escribe y confirma tu nueva contraseña.', 'ok');
+  show(recoveryParams.get('type') === 'invite' || queryParams.get('type') === 'invite'
+    ? 'Invitación validada. Crea una contraseña para activar tu cuenta.'\n    : 'El enlace fue validado. Escribe y confirma tu nueva contraseña.', 'ok');
 }
 
 function show(message, kind = '') {
