@@ -66,6 +66,7 @@ async function initialize() {
   }
   const organization = active[0].organizations;
   const adapter = createAgendaSyncAdapter({ client, organizationId: active[0].organization_id });
+  window.__agendaCloudAdapter = adapter;
   const attachmentStorage = createAttachmentStorage({ client, organizationId: active[0].organization_id });
   window.__agendaAttachmentSync = createAttachmentSync({ storage: attachmentStorage, bridge: window.agendaSyncBridge });
   const { error: attachmentTableError } = await client.from('record_attachments').select('id').limit(1);
@@ -182,7 +183,7 @@ async function syncAllAttachments() {
   const local = localModules();
   let uploaded = 0, downloaded = 0, checked = 0;
   for (const moduleKey of ['agenda', 'next_visit']) {
-    const cloud = await window.__agendaCloudSync.adapter?.pullModule?.(moduleKey, { limit: 1000 });
+    const cloud = await window.__agendaCloudAdapter.pullModule(moduleKey, { limit: 1000 });
     const cloudRows = Array.isArray(cloud) ? cloud : [];
     const cloudIds = new Set(cloudRows.map((row) => String(row.record_key)));
     for (const record of local[moduleKey]) {
