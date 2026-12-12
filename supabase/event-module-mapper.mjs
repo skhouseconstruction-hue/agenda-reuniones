@@ -77,6 +77,12 @@ export function appendModuleRecordsPreservingOrder(events, moduleKey, records) {
       throw new TypeError('Every module record must have a non-empty id.');
     }
     const id = String(record.id);
+    if (moduleKey === 'next_visit' && record.type !== 'Próxima visita') {
+      throw new TypeError('A next_visit record must use the Próxima visita event type: ' + id);
+    }
+    if (moduleKey === 'agenda' && record.type === 'Próxima visita') {
+      throw new TypeError('A Próxima visita record cannot be stored in agenda: ' + id);
+    }
     if (incomingById.has(id)) throw new TypeError('Duplicate module record id: ' + id);
     incomingById.set(id, record);
     const existing = currentById.get(id);
