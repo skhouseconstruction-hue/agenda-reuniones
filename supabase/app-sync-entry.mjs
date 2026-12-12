@@ -13,7 +13,7 @@ style.textContent = `
 #agendaCloudSync h3{margin:0 0 7px;color:#17345f;font-size:17px}
 #agendaCloudSync p{margin:5px 0;color:#66758a;font-size:13px;line-height:1.45}
 #agendaCloudSync button{border:0;border-radius:10px;padding:10px 13px;font-weight:700;background:#174f91;color:white}
-#agendaCloudSync button:disabled{opacity:.55}
+#agendaCloudSync button:disabled{opacity:.55}\n#agendaCloudSync .sync-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}\n#agendaCloudSync #agendaSyncApply{background:#365d48}
 #agendaCloudSync .sync-status{margin-top:9px;padding:10px;border-radius:9px;background:#f3f6fb;font-size:13px;white-space:pre-wrap}
 #agendaCloudSync .sync-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
 #agendaCloudSync .sync-stat{padding:9px;border:1px solid #e1e8f0;border-radius:9px;font-size:12px;color:#66758a}
@@ -22,12 +22,12 @@ style.textContent = `
 document.head.append(style);
 const root = document.createElement('section');
 root.id = 'agendaCloudSync';
-root.innerHTML = '<h3>☁️ Sincronización de Agenda</h3><p>Revisa las diferencias entre este dispositivo y la nube. Esta vista previa no sube, descarga ni modifica ningún registro.</p><button id="agendaSyncPreview" type="button">Revisar diferencias</button><div id="agendaSyncStatus" class="sync-status" role="status">Comprobando sesión…</div><div id="agendaSyncResults"></div>';
+root.innerHTML = '<h3>☁️ Sincronización de Agenda</h3><p>Primero revisa las diferencias. Las transferencias son manuales y solo agregan registros que no existen en el otro lado. Los conflictos bloquean ambas acciones.</p><button id="agendaSyncPreview" type="button">Revisar diferencias</button><div class="sync-actions"><button id="agendaSyncPublish" type="button" disabled>Subir registros nuevos</button><button id="agendaSyncApply" type="button" disabled>Descargar registros nuevos</button></div><div id="agendaSyncStatus" class="sync-status" role="status">Comprobando sesión…</div><div id="agendaSyncResults"></div>';
 const host = document.querySelector('.app') || document.querySelector('#appRedesignMain') || document.body;
 host.prepend(root);
 const status = root.querySelector('#agendaSyncStatus');
 const results = root.querySelector('#agendaSyncResults');
-const button = root.querySelector('#agendaSyncPreview');
+const button = root.querySelector('#agendaSyncPreview');\nconst publishButton = root.querySelector('#agendaSyncPublish');\nconst applyButton = root.querySelector('#agendaSyncApply');\nlet latestReport = null;
 
 function show(message) { status.textContent = message; }
 function localModules() {
@@ -77,7 +77,7 @@ button.addEventListener('click', async () => {
   results.replaceChildren();
   show('Consultando diferencias…');
   try {
-    const report = await window.__agendaCloudSync.preview();
+    const report = await window.__agendaCloudSync.preview();\n    latestReport = report;\n    publishButton.disabled = !report.safeToPublish || report.totals.localOnly === 0;\n    applyButton.disabled = report.totals.conflicts > 0 || report.totals.cloudOnly === 0;
     const stats = document.createElement('div');
     stats.className = 'sync-grid';
     const labels = [
@@ -118,3 +118,40 @@ button.addEventListener('click', async () => {
   }
 });
 initialize().catch((error) => show('No se pudo preparar la conexión: ' + String(error?.message || error)));
+
+publishButton.addEventListener('click', async () => {
+  if (!latestReport || !latestReport.safeToPublish || !latestReport.totals.localOnly) return;
+  const count = latestReport.totals.localOnly;
+  if (!window.confirm('Se subirán ' + count + ' registros nuevos de Agenda y Próxima visita. No se actualizarán ni eliminarán registros existentes. ¿Continuar?')) return;
+  publishButton.disabled = true;
+  applyButton.disabled = true;
+  button.disabled = true;
+  show('Subiendo registros nuevos. Mantén abierta esta pantalla…');
+  try {
+    const result = await window.__agendaCloudSync.publishLocalOnly();
+    show('Publicación terminada: ' + result.count + ' registros enviados. Actualizando vista previa…');
+  } catch (error) {
+    show('La publicación se detuvo: ' + String(error?.message || error) + '. Si hubo una interrupción, revisa de nuevo las diferencias antes de reintentar.');
+  } finally {
+    button.disabled = false;
+    await button.click();
+  }
+});
+applyButton.addEventListener('click', async () => {
+  if (!latestReport || latestReport.totals.conflicts || !latestReport.totals.cloudOnly) return;
+  const count = latestReport.totals.cloudOnly;
+  if (!window.confirm('Se agregarán ' + count + ' registros que solo existen en la nube. Antes de guardar se creará una copia de seguridad local. No se sobrescribirán ni eliminarán registros existentes. ¿Continuar?')) return;
+  publishButton.disabled = true;
+  applyButton.disabled = true;
+  button.disabled = true;
+  show('Preparando copia de seguridad y agregando registros nuevos…');
+  try {
+    const result = await window.__agendaCloudSync.applyCloudOnly();
+    show('Descarga terminada: ' + result.count + ' registros agregados. Actualizando vista previa…');
+  } catch (error) {
+    show('La descarga se detuvo: ' + String(error?.message || error) + '. Revisa la copia de seguridad y vuelve a consultar las diferencias.');
+  } finally {
+    button.disabled = false;
+    await button.click();
+  }
+});
