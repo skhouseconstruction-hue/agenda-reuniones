@@ -4,18 +4,24 @@ import { createSafeModuleSync } from './module-sync.mjs';
 
 function fixture({ local = [], cloud = [] } = {}) {
   const calls = [];
-  const state = { local: structuredClone(local) };
+  const state = { agenda: structuredClone(local), next_visit: [] };
+  const remote = cloud.map((row) => ({
+    module_key: row.module_key || 'agenda',
+    ...row
+  }));
   const adapter = {
-    async pullModule() { return structuredClone(cloud); },
+    async pullModule(moduleKey) {
+      return structuredClone(remote.filter((row) => row.module_key === moduleKey));
+    },
     async createRecord(moduleKey, id, data) {
       calls.push({ moduleKey, id, data });
-      cloud.push({ module_key: moduleKey, record_key: id, data, version: 1 });
+      remote.push({ module_key: moduleKey, record_key: id, data, version: 1 });
     }
   };
   const sync = createSafeModuleSync({
     adapter, moduleKeys: ['agenda', 'next_visit'],
-    async readLocal() { return state.local; },
-    async writeLocal(_key, records) { state.local = records; }
+    async readLocal(moduleKey) { return state[moduleKey]; },
+    async writeLocal(moduleKey, records) { state[moduleKey] = records; }
   });
   return { sync, calls, state };
 }
@@ -29,7 +35,7 @@ test('preview reports local-only and cloud-only records without modifying either
   assert.equal(report.totals.localOnly, 1);
   assert.equal(report.totals.cloudOnly, 1);
   assert.equal(calls.length, 0);
-  assert.deepEqual(state.local, [{ id: 'a', title: 'Local' }]);
+  assert.deepEqual(state.agenda, [{ id: 'a', title: 'Local' }]);
 });
 
 test('publishes only local-only records after explicit request', async () => {
@@ -55,7 +61,7 @@ test('applies cloud-only records without replacing existing local records', asyn
   });
   const result = await sync.applyCloudOnly();
   assert.equal(result.count, 1);
-  assert.deepEqual(state.local, [
+  assert.deepEqual(state.agenda, [
     { id: 'a', title: 'Local' },
     { id: 'b', title: 'Cloud' }
   ]);
