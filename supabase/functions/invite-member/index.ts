@@ -84,42 +84,40 @@ Deno.serve(async (req: Request) => {
     return reply(403, { error: "Only an active organization administrator can invite users." });
   }
 
-  const { data: existingMembership, error: existingMembershipError } = await admin.from("organization_members")
-    .select("user_id")
-    .eq("organization_id", organizationId);
-  if (existingMembershipError) return reply(500, { error: "Could not check existing members." });
-
+  // Find an existing Auth account first so an already-linked member never
+  // receives a duplicate invitation email.
   let invitedUser: { id: string; email?: string } | null = null;
-  let createdNewAuthUser = false;
-  const inviteResult = await admin.auth.admin.inviteUserByEmail(email, {
-    redirectTo,
-    data: { display_name: displayName },
-  });
+  let page = 1;
+  while (!invitedUser && page <= 20) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 500 });
+    if (error) return reply(500, { error: "Could not verify whether this account already exists." });
+    invitedUser = data.users.find((u) => (u.email ?? "").toLowerCase() === email) ?? null;
+    if (data.users.length < 500) break;
+    page += 1;
+  }
 
-  if (!inviteResult.error && inviteResult.data.user) {
+  let createdNewAuthUser = false;
+  if (invitedUser) {
+    const { data: existingMembership, error: existingMembershipError } = await admin.from("organization_members")
+      .select("user_id")
+      .eq("organization_id", organizationId)
+      .eq("user_id", invitedUser.id)
+      .maybeSingle();
+    if (existingMembershipError) return reply(500, { error: "Could not check existing membership." });
+    if (existingMembership) return reply(409, { error: "This user is already a member of the organization." });
+  } else {
+    const inviteResult = await admin.auth.admin.inviteUserByEmail(email, {
+      redirectTo,
+      data: { display_name: displayName },
+    });
+    if (inviteResult.error || !inviteResult.data.user) {
+      return reply(400, { error: inviteResult.error?.message ?? "Could not invite this email." });
+    }
     invitedUser = inviteResult.data.user;
     createdNewAuthUser = true;
-  } else {
-    // An existing Auth account can be added to another organization by its
-    // administrator. Search only on this exceptional path; never expose user lists.
-    let page = 1;
-    while (!invitedUser && page <= 20) {
-      const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 500 });
-      if (error) return reply(400, { error: inviteResult.error?.message ?? "Could not invite this email." });
-      invitedUser = data.users.find((u) => (u.email ?? "").toLowerCase() === email) ?? null;
-      if (data.users.length < 500) break;
-      page += 1;
-    }
-    if (!invitedUser) return reply(400, { error: inviteResult.error?.message ?? "Could not invite this email." });
   }
 
-  const duplicate = (existingMembership || []).some((m) => m.user_id === invitedUser!.id);
-  if (duplicate) {
-    if (createdNewAuthUser) await admin.auth.admin.deleteUser(invitedUser.id);
-    return reply(409, { error: "This user is already a member of the organization." });
-  }
-
-  const { data: profile } = await admin.from("profiles").select("display_name").eq("id", invitedUser.id).maybeSingle();
+  const { data: profile, error: profileReadError } = await admin.from("profiles").select("display_name").eq("id", invitedUser.id).maybeSingle();\n  if (profileReadError) { if (createdNewAuthUser) await admin.auth.admin.deleteUser(invitedUser.id); return reply(500, { error: "Could not verify the user profile." }); }
   if (!profile?.display_name?.trim()) {
     const { error: profileError } = await admin.from("profiles")
       .upsert({ id: invitedUser.id, display_name: displayName }, { onConflict: "id" });
