@@ -68,7 +68,7 @@ for (const token of [
   'subscribeModule',
   "from('app_records')",
   "from('sync_changes')",
-  "table: 'sync_changes'",
+  "table:'sync_changes'",
   "filter: 'organization_id=eq.' + orgId"
 ]) {
   if (!adapter.includes(token)) {
