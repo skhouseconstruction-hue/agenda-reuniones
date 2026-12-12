@@ -82,6 +82,17 @@ async function readDb(name){
     return {name,stores,records:stores.reduce((n,s)=>n+s.records,0)};
   }finally{db.close();}
 }
+async function fetchAll(query){
+  const rows=[];let from=0;
+  while(true){
+    const {data,error}=await query.range(from,from+499);
+    if(error)throw error;
+    rows.push(...(data||[]));
+    if(!data||data.length<500)break;
+    from+=500;
+  }
+  return rows;
+}
 function downloadJson(name,data){
   const blob=new Blob([JSON.stringify(data)],{type:'application/json'});
   const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
