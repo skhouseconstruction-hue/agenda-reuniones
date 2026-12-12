@@ -12,7 +12,7 @@ async function stableFileId(moduleKey, recordKey, attachmentKey, index, file) {
   if (!file || typeof file.arrayBuffer !== 'function') throw new TypeError('A local attachment must be a Blob or File.');
   if (file.size > MAX_FILE_SIZE) throw new RangeError('Attachment exceeds 50 MB: ' + (file.name || 'archivo'));
   const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
-  const safeName = String(file.name || 'archivo').split(/[\\/]/).pop()
+  const safeName = String(file.name || 'archivo').trim().split(/[\\/]/).pop()
     .replace(/[^a-zA-Z0-9._ -]/g, '_').slice(0, 180) || 'attachment';
   // Do not include array position or lastModified: both can change between devices.
   const seed = [moduleKey, recordKey, attachmentKey, safeName,
