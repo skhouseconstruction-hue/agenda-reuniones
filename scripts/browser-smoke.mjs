@@ -26,21 +26,25 @@ try {
   const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 844 } });
   // Supabase se simula dentro del navegador: nunca se usa una cuenta ni datos reales.
   // El test verifica tanto el rechazo sin sesión como la entrada con sesión y membresía.
-  await context.route('https://esm.sh/@supabase/supabase-js@2', route => route.fulfill({
-    status: 200,
-    contentType: 'text/javascript',
-    body: `export function createClient(){
-      const user={id:'browser-smoke-user',email:'smoke@example.invalid'};
-      const auth={
-        async getSession(){return {data:{session:localStorage.getItem('agenda-test-authenticated')==='yes'?{user}:null},error:null};},
-        onAuthStateChange(){return {data:{subscription:{unsubscribe(){}}}};},
-        async signInWithPassword(){return {data:{user},error:null};},
-        async signOut(){localStorage.removeItem('agenda-test-authenticated');return {error:null};}
-      };
-      return {auth,from(){const q={select(){return q;},eq(){return q;},then(resolve){resolve({data:[{organization_id:'test-org',status:'active',organizations:{id:'test-org',name:'Agenda de prueba'}}],error:null});}};return q;}};
-    }`
-  }));
-  await context.route('https://**/*', route => route.abort());
+  await context.route('https://**/*', route => {
+    if (route.request().url() === 'https://esm.sh/@supabase/supabase-js@2') {
+      return route.fulfill({
+        status: 200,
+        contentType: 'text/javascript',
+        body: `export function createClient(){
+          const user={id:'browser-smoke-user',email:'smoke@example.invalid'};
+          const auth={
+            async getSession(){return {data:{session:localStorage.getItem('agenda-test-authenticated')==='yes'?{user}:null},error:null};},
+            onAuthStateChange(){return {data:{subscription:{unsubscribe(){}}}};},
+            async signInWithPassword(){return {data:{user},error:null};},
+            async signOut(){localStorage.removeItem('agenda-test-authenticated');return {error:null};}
+          };
+          return {auth,from(){const q={select(){return q;},eq(){return q;},then(resolve){resolve({data:[{organization_id:'test-org',status:'active',organizations:{id:'test-org',name:'Agenda de prueba'}}],error:null});}};return q;}};
+        }`
+      });
+    }
+    return route.abort();
+  });
   const unauthPage = await context.newPage();
   await unauthPage.goto('http://127.0.0.1:4173/', { waitUntil: 'load' });
   await unauthPage.waitForURL('**/acceso.html');
