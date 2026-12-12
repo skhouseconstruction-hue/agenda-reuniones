@@ -5,7 +5,7 @@
  */
 const BUCKET = 'mi-agenda-private';
 const MAX_FILE_SIZE = 50 * 1024 * 1024;
-const METADATA_COLUMNS = 'id, organization_id, module_key, record_key, file_id, bucket_id, object_path, file_name, mime_type, size_bytes, last_modified, uploaded_by, created_at';
+const METADATA_COLUMNS = 'id, organization_id, module_key, record_key, attachment_key, file_id, bucket_id, object_path, file_name, mime_type, size_bytes, last_modified, uploaded_by, created_at';
 
 function text(value, label) {
   if (typeof value !== 'string' || !value.trim()) throw new TypeError(label + ' is required.');
