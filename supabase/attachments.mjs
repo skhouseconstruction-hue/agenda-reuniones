@@ -26,6 +26,11 @@ function safeAttachmentKey(value = 'default') {
   if (!/^[A-Za-z0-9_-]{1,120}$/.test(key)) throw new TypeError('attachmentKey contains unsupported characters.');
   return key;
 }
+function safeRecordSegment(value) {
+  const key = text(value, 'recordKey');
+  if (key.length > 180) throw new RangeError('recordKey cannot exceed 180 characters.');
+  return Array.from(new TextEncoder().encode(key), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
 function safeFileId(value) {
   const id = text(value, 'fileId');
   if (!/^[A-Za-z0-9_-]{1,100}$/.test(id)) throw new TypeError('fileId contains unsupported characters.');
@@ -56,7 +61,7 @@ export function createAttachmentStorage({ client, organizationId }) {
     return [
       orgId,
       safeModule(moduleKey),
-      encodeURIComponent(text(recordKey, 'recordKey')),
+      safeRecordSegment(recordKey),
       safeFileId(fileId) + '-' + safeFileName(fileName)
     ].join('/');
   }
