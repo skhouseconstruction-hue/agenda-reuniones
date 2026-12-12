@@ -66,7 +66,12 @@ function cloudOpenNextVisitDb() {
       if (moduleKey === 'agenda') {
         if (event.type !== 'Reunión de ancianos') return [];
         let stored = await elderFilesGet(recordKey);
-        if (!stored.length && Array.isArray(event.elderFiles)) stored = event.elderFiles.filter((item) => item && item.data);
+        const legacy = Array.isArray(event.elderFiles) ? event.elderFiles.filter((item) => item && item.data) : [];
+        const signatures = new Set(stored.map((item) => [item.name || '', item.type || '', item.size || ''].join('|')));
+        for (const item of legacy) {
+          const signature = [item.name || '', item.type || '', item.size || ''].join('|');
+          if (!signatures.has(signature)) { signatures.add(signature); stored.push(item); }
+        }
         return stored.map((item, index) => {
           const blob = item.data ? cloudDataUrlToBlob(item.data, item.type) : item.blob;
           if (!(blob instanceof Blob)) throw new Error('No se pudo leer el adjunto local ' + (item.name || index + 1));
