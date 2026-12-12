@@ -42,7 +42,7 @@ try {
             async updateUser(){return {data:{user},error:null};},
             async signOut(){localStorage.removeItem('agenda-test-authenticated');return {error:null};}
           };
-          return {auth,channel(){return {on(){return this;},subscribe(){return this;}};},from(){const q={select(){return q;},eq(){return q;},then(resolve){resolve({data:[{organization_id:'test-org',status:'active',organizations:{id:'test-org',name:'Agenda de prueba'}}],error:null});}};return q;}};
+          return {auth,storage:{from(){return {async upload(){return {data:{},error:null};},async download(){return {data:new Blob(['test']),error:null};},async remove(){return {data:[],error:null};}};}},channel(){return {on(){return this;},subscribe(){return this;}};},from(){const q={select(){return q;},eq(){return q;},order(){return q;},maybeSingle(){return Promise.resolve({data:null,error:null});},insert(){return q;},single(){return Promise.resolve({data:{},error:null});},then(resolve){resolve({data:[{organization_id:'test-org',status:'active',organizations:{id:'test-org',name:'Agenda de prueba'}}],error:null});}};return q;}};
         }`
       });
     }
@@ -91,6 +91,7 @@ try {
   await page.locator('#home').waitFor({ state: 'visible' });
   // La integración de nube debe respetar la sesión y la membresía simuladas.
   await page.locator('#agendaCloudSync').waitFor({ state: 'visible' });
+  await page.locator('#agendaSyncAttachments').waitFor({ state: 'visible' });
   await page.locator('#agendaSyncStatus').filter({ hasText: 'La vista previa está lista' }).waitFor({ state: 'visible' });
   if (await page.locator('#agendaSyncPreview').isDisabled()) throw new Error('La vista previa debe habilitarse con sesión y organización activa.');
   console.log('✓ Sincronización: panel visible y habilitado solo tras validar sesión y membresía.');
