@@ -6,6 +6,8 @@ const $ = (id) => document.getElementById(id);
 const form = $('loginForm'), status = $('status'), loginButton = $('loginButton');
 const panel = $('sessionPanel'), sessionInfo = $('sessionInfo');
 const openAppButton = $('openAppButton');
+const showPassword = $('showPassword');
+showPassword?.addEventListener('change', () => { $('password').type = showPassword.checked ? 'text' : 'password'; });
 const recoveryForm = $('recoveryForm');
 const usersLink = $('usersLink');
 let verifiedUserEmail = '';
@@ -13,6 +15,16 @@ const client = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
 });
 const auth = createAgendaAuth({ client });
+const recoveryParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+const queryParams = new URLSearchParams(window.location.search);
+const isPasswordRecoveryUrl = recoveryParams.get('type') === 'recovery' || queryParams.get('type') === 'recovery';
+
+function showRecoveryForm() {
+  form.classList.add('hidden');
+  panel.classList.add('hidden');
+  recoveryForm.classList.remove('hidden');
+  show('El enlace fue validado. Escribe y confirma tu nueva contraseña.', 'ok');
+}
 
 function show(message, kind = '') {
   status.textContent = message;
@@ -113,11 +125,18 @@ recoveryForm.addEventListener('submit', async (event) => {
   if (password.length < 10) { show('La contraseña debe tener al menos 10 caracteres.', 'error'); return; }
   if (password !== $('confirmPassword').value) { show('Las contraseñas no coinciden.', 'error'); return; }
   try {
-    const { error } = await client.auth.updateUser({ password });
+    const { data: sessionData, error: sessionError } = await client.auth.getSession();
+    if (sessionError) throw sessionError;
+    if (!sessionData.session) throw new Error('El enlace de recuperación ya no es válido. Solicita uno nuevo desde esta pantalla.');
+    const { data: verified, error: verifyError } = await client.auth.getUser();
+    if (verifyError || !verified.user) throw verifyError || new Error('No se pudo verificar la sesión de recuperación.');
+    const { data, error } = await client.auth.updateUser({ password });
     if (error) throw error;
     recoveryForm.classList.add('hidden');
     recoveryForm.reset();
-    show('Contraseña actualizada correctamente.', 'ok');
+    show('Contraseña actualizada correctamente. Abriendo Mi Agenda…', 'ok');
+    const hasAccess = await renderSession(data.user || verified.user);
+    if (hasAccess) window.location.replace(new URL('./index.html', window.location.href).href);
   } catch (error) { show(safeError(error), 'error'); }
 });
 
@@ -131,27 +150,40 @@ $('signOutButton').addEventListener('click', async () => {
   } catch (error) { show(safeError(error), 'error'); }
 });
 
+// Subscribe before restoring the session. Supabase can emit PASSWORD_RECOVERY
+// while it processes the email link during client initialization; subscribing
+// afterwards loses that event and leaves updateUser without a recovery session.
+const authSubscription = auth.onSessionChange(({ event }) => {
+  if (event === 'PASSWORD_RECOVERY') {
+    showRecoveryForm();
+  } else if (event === 'SIGNED_OUT') {
+    recoveryForm.classList.add('hidden');
+    void renderSession(null);
+  }
+});
+
 const restored = await auth.restoreSession().catch((error) => {
   show(safeError(error), 'error');
   return { user: null };
 });
-const hasRestoredAccess = await renderSession(restored.user);
-// If this device already has a valid session and active organization membership,
-// open the app automatically. Keep password-recovery links on this screen.
-const recoveryParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-const isPasswordRecovery = recoveryParams.get('type') === 'recovery' ||
-  new URLSearchParams(window.location.search).get('type') === 'recovery';
-if (restored.user && hasRestoredAccess && !isPasswordRecovery) {
-  window.location.replace(new URL('./index.html', window.location.href).href);
-}
-auth.onSessionChange(({ event, user }) => {
-  if (event === 'PASSWORD_RECOVERY') {
-    recoveryForm.classList.remove('hidden');
-    panel.classList.add('hidden');
-    form.classList.add('hidden');
-    show('Escribe y confirma tu nueva contraseña.', 'ok');
-    return;
+
+// Some browsers finish parsing the recovery URL before this module subscribes.
+// Check both the URL and the actual server-validated session as a fallback.
+if (isPasswordRecoveryUrl) {
+  const { data: recoverySession, error: recoverySessionError } = await client.auth.getSession();
+  if (recoverySessionError) {
+    show(safeError(recoverySessionError), 'error');
+  } else if (recoverySession.session) {
+    showRecoveryForm();
+    // Remove one-time tokens from the address bar only after Supabase has
+    // consumed the callback and a valid session is present.
+    window.history.replaceState({}, document.title, window.location.pathname);
+  } else {
+    show('El enlace de recuperación venció o ya fue utilizado. Solicita uno nuevo e inténtalo otra vez.', 'error');
   }
-  if (event === 'SIGNED_OUT') recoveryForm.classList.add('hidden');
-  void renderSession(user);
-});
+} else {
+  const hasRestoredAccess = await renderSession(restored.user);
+  if (restored.user && hasRestoredAccess) {
+    window.location.replace(new URL('./index.html', window.location.href).href);
+  }
+}
