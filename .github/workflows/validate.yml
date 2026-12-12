@@ -1,4 +1,5 @@
 name: Validación de estabilidad
+# Includes private attachment sync regression and PostgreSQL policy contracts.
 
 on:
   push:
