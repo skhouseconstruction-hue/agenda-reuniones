@@ -35,6 +35,8 @@ jobs:
         run: node --test supabase/auth.test.mjs
       - name: Probar permisos independientes de creación y edición
         run: node --test supabase/adapter.test.mjs
+      - name: Probar sincronización segura y separación de módulos
+        run: node --test supabase/module-sync.test.mjs supabase/event-module-mapper.test.mjs
       - name: Instalar Playwright para pruebas de navegador
         run: |
           npm install --no-save playwright
