@@ -3141,5 +3141,7 @@ async function del(id){if(!confirm('¿Eliminar esta actividad?'))return;const pr
   }).catch(error => console.warn('No fue posible verificar el acceso a Usuarios y Privilegios.', error));
 })();
 </script>
+<script src="./supabase/app-bridge.js"></script>
+<script type="module" src="./supabase/app-sync-entry.mjs"></script>
 </body>
 </html>
