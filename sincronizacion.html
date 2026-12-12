@@ -155,9 +155,8 @@ async function importAgenda(){
   if(!confirm('Se agregarán a la organización únicamente los registros de Agenda que aún no existan. No se sobrescribirá ni borrará ningún registro remoto. ¿Continuar?'))return;
   $('importButton').disabled=true;
   try{
-    const {data:existing,error}=await client.from('app_records').select('record_key').eq('organization_id',selectedOrg).eq('module_key','agenda').limit(1000);
-    if(error)throw error;
-    const keys=new Set((existing||[]).map(r=>r.record_key));
+    const existing=await fetchAll(client.from('app_records').select('record_key').eq('organization_id',selectedOrg).eq('module_key','agenda'));
+    const keys=new Set(existing.map(r=>r.record_key));
     const missing=scan.events.filter(e=>!keys.has(String(e.id)));
     let inserted=0;
     for(let i=0;i<missing.length;i+=20){
@@ -167,9 +166,8 @@ async function importAgenda(){
       inserted+=batch.length;
       status('importStatus','Importando de forma segura… '+inserted+' de '+missing.length);
     }
-    const {data:verify,error:verifyError}=await client.from('app_records').select('record_key').eq('organization_id',selectedOrg).eq('module_key','agenda').limit(1000);
-    if(verifyError)throw verifyError;
-    const verified=new Set((verify||[]).map(r=>r.record_key));
+    const verify=await fetchAll(client.from('app_records').select('record_key').eq('organization_id',selectedOrg).eq('module_key','agenda'));
+    const verified=new Set(verify.map(r=>r.record_key));
     const absent=scan.events.filter(e=>!verified.has(String(e.id))).length;
     if(absent)throw new Error('La verificación detectó '+absent+' registros que no llegaron. Conserva el respaldo y no borres datos locales.');
     status('importStatus','Importación verificada. Registros locales: '+scan.events.length+' · Nuevos en la nube: '+inserted+' · Ya existentes sin sobrescribir: '+(scan.events.length-inserted)+' · Faltantes: 0.\nTus datos locales permanecen intactos.','ok');
