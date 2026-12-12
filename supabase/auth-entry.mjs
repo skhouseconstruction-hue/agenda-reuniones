@@ -5,6 +5,7 @@ import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './public-config.mjs';
 const $ = (id) => document.getElementById(id);
 const form = $('loginForm'), status = $('status'), loginButton = $('loginButton');
 const panel = $('sessionPanel'), sessionInfo = $('sessionInfo');
+const openAppButton = $('openAppButton');
 const recoveryForm = $('recoveryForm');
 let verifiedUserEmail = '';
 const client = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
@@ -25,7 +26,7 @@ async function renderSession(user) {
   if (!user) {
     panel.classList.add('hidden');
     form.classList.remove('hidden');
-    return;
+    return false;
   }
   form.classList.add('hidden');
   panel.classList.remove('hidden');
@@ -33,16 +34,20 @@ async function renderSession(user) {
     const memberships = await auth.listMyOrganizations();
     const active = memberships.filter((item) => item.status === 'active' && item.organizations);
     if (!active.length) {
+      openAppButton?.classList.add('hidden');
       sessionInfo.textContent = 'Sesión iniciada, pero esta cuenta no tiene una organización activa. Solicita al administrador que revise tu membresía.';
       show('Acceso autenticado; membresía pendiente de revisión.', 'error');
-      return;
+      return false;
     }
     sessionInfo.textContent = 'Identidad verificada: ' + user.email + '\nOrganización(es): ' +
       active.map((item) => item.organizations.name).join(', ');
+    openAppButton?.classList.remove('hidden');
     show('Inicio de sesión correcto. La conexión de los módulos aún está desactivada para proteger los datos existentes.', 'ok');
+    return true;
   } catch (error) {
     sessionInfo.textContent = 'No se pudo verificar la membresía de la organización.';
     show(safeError(error), 'error');
+    return false;
   }
 }
 
@@ -53,7 +58,8 @@ form.addEventListener('submit', async (event) => {
   try {
     const result = await auth.signIn($('email').value, $('password').value);
     $('password').value = '';
-    await renderSession(result.user);
+    const hasAccess = await renderSession(result.user);
+    if (hasAccess) window.location.replace(new URL('./index.html', window.location.href).href);
   } catch (error) {
     $('password').value = '';
     show(safeError(error), 'error');
@@ -84,6 +90,8 @@ recoveryForm.addEventListener('submit', async (event) => {
     show('Contraseña actualizada correctamente.', 'ok');
   } catch (error) { show(safeError(error), 'error'); }
 });
+
+openAppButton?.addEventListener('click', () => window.location.replace(new URL('./index.html', window.location.href).href));
 
 $('signOutButton').addEventListener('click', async () => {
   try {
