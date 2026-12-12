@@ -88,6 +88,7 @@ test('uploads object and persists organization/module/record metadata without ov
       organization_id: org,
       module_key: 'literatura',
       record_key: 'reunion 1',
+      attachment_key: 'default',
       file_id: 'file-1',
       bucket_id: 'mi-agenda-private',
       object_path: path,
@@ -102,13 +103,14 @@ test('uploads object and persists organization/module/record metadata without ov
 test('downloads by trusted database object path and removes metadata after binary removal', async () => {
   const { storage, calls } = fixture();
   const meta = await storage.upload({
-    moduleKey: 'agenda', recordKey: 'event-2', file, fileId: 'file-2'
+    moduleKey: 'agenda', recordKey: 'event-2', attachmentKey: 'weekImage', file, fileId: 'file-2'
   });
   const blob = await storage.download({
     moduleKey: 'agenda', recordKey: 'event-2', attachment: meta
   });
   assert.ok(blob instanceof Blob);
   await storage.remove({ moduleKey: 'agenda', recordKey: 'event-2', attachment: meta });
+  assert.equal(meta.attachment_key, 'weekImage');
   assert.equal(calls.find(call => call.op === 'download').path, meta.object_path);
   assert.deepEqual(calls.find(call => call.op === 'remove').paths, [meta.object_path]);
   assert.ok(calls.some(call => call.op === 'metadata-delete'));
