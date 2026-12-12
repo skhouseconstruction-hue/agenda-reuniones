@@ -30,13 +30,17 @@ async function renderSession(user) {
   try {
     const memberships = await auth.listMyOrganizations();
     const active = memberships.filter((item) => item.status === 'active' && item.organizations);
-    if (!active.length) {
-      sessionInfo.textContent = 'Sesión iniciada, pero esta cuenta no tiene una organización activa. Solicita al administrador que revise tu membresía.';
-      show('Acceso autenticado; membresía pendiente de revisión.', 'error');
+    if (active.length !== 1) {
+      sessionInfo.textContent = active.length
+        ? 'Esta cuenta tiene más de una organización activa. El administrador debe definir cuál corresponde a esta aplicación.'
+        : 'Sesión iniciada, pero esta cuenta no tiene una organización activa. Solicita al administrador que revise tu membresía.';
+      show(active.length
+        ? 'Acceso detenido: hay varias organizaciones activas.'
+        : 'Acceso autenticado; membresía pendiente de revisión.', 'error');
       return;
     }
-    sessionInfo.textContent = 'Identidad verificada: ' + user.email + '\nOrganización(es): ' +
-      active.map((item) => item.organizations.name).join(', ');
+    sessionInfo.textContent = 'Identidad verificada: ' + user.email + '\nOrganización: ' +
+      active[0].organizations.name;
     show('Inicio de sesión correcto. Abriendo Agenda-Reuniones…', 'ok');
     window.location.replace('./index.html');
   } catch (error) {
