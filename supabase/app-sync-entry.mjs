@@ -2,7 +2,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './public-config.mjs';
 import { createAgendaSyncAdapter } from './adapter.js';
 import { createSafeModuleSync } from './module-sync.mjs';
-import { partitionAgendaEvents } from './event-module-mapper.mjs';
+import { partitionAgendaEvents, appendModuleRecordsPreservingOrder } from './event-module-mapper.mjs';
 
 const client = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
@@ -62,10 +62,11 @@ async function initialize() {
     moduleKeys: ['agenda', 'next_visit'],
     async readLocal(moduleKey) { return localModules()[moduleKey]; },
     async writeLocal(moduleKey, records) {
-      const current = localModules();
-      const next = { agenda: current.agenda, next_visit: current.next_visit };
-      next[moduleKey] = records;
-      const combined = [...next.agenda, ...next.next_visit];
+      const currentEvents = window.agendaSyncBridge?.readEvents();
+      if (!Array.isArray(currentEvents)) {
+        throw new Error('No se pudo leer la agenda local antes de aplicar cambios.');
+      }
+      const combined = appendModuleRecordsPreservingOrder(currentEvents, moduleKey, records);
       window.agendaSyncBridge.replaceEvents(combined);
     }
   });
