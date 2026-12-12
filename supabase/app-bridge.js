@@ -116,7 +116,6 @@ function cloudOpenNextVisitDb() {
       const file = cloudAsFile(attachment.blob, attachment.name, attachment.type, attachment.lastModified);
       if (moduleKey === 'agenda' && event.type === 'Reunión de ancianos') {
         const current = await elderFilesGet(recordKey);
-        if (current.some((item) => item.name === file.name && item.size === file.size && item.type === file.type)) return false;
         const data = await cloudBlobToDataUrl(file);
         current.push({ name: file.name, type: file.type, size: file.size, data });
         await elderFilesPut(recordKey, current);
@@ -128,7 +127,6 @@ function cloudOpenNextVisitDb() {
         const slot = String(attachment.attachmentKey || '');
         if (!/^[A-Za-z0-9_-]{1,120}$/.test(slot)) throw new Error('El apartado del archivo remoto no es válido.');
         const current = await nvGetMedia(recordKey, slot);
-        if (current.some((item) => item.name === file.name && item.size === file.size && item.type === file.type)) return false;
         await nvPutMedia(recordKey, slot, [...current.map((item) => item.blob).filter(Boolean), file]);
         return true;
       }
