@@ -3113,11 +3113,13 @@ async function del(id){if(!confirm('¿Eliminar esta actividad?'))return;const pr
 <script src="literatura.js?v=26"></script>
 
 <script type="module">
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './supabase/public-config.mjs';
 const link = document.getElementById('usersPrivilegesSettings');
 if (link) {
   try {
+    const [{ createClient }, { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY }] = await Promise.all([
+      import('https://esm.sh/@supabase/supabase-js@2'),
+      import('./supabase/public-config.mjs')
+    ]);
     const client = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
     });
