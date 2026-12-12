@@ -124,7 +124,15 @@ const restored = await auth.restoreSession().catch((error) => {
   show(safeError(error), 'error');
   return { user: null };
 });
-await renderSession(restored.user);
+const hasRestoredAccess = await renderSession(restored.user);
+// If this device already has a valid session and active organization membership,
+// open the app automatically. Keep password-recovery links on this screen.
+const recoveryParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+const isPasswordRecovery = recoveryParams.get('type') === 'recovery' ||
+  new URLSearchParams(window.location.search).get('type') === 'recovery';
+if (restored.user && hasRestoredAccess && !isPasswordRecovery) {
+  window.location.replace(new URL('./index.html', window.location.href).href);
+}
 auth.onSessionChange(({ event, user }) => {
   if (event === 'PASSWORD_RECOVERY') {
     recoveryForm.classList.remove('hidden');
