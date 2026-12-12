@@ -73,13 +73,17 @@ forgotButton.addEventListener('click', async () => {
   forgotButton.disabled = true;
   show('Preparando la recuperación de contraseña…');
   try {
-    // Read the current authenticated user directly. The email input is hidden
-    // when a session is already active, so it cannot be the only email source.
-    const { data, error } = await client.auth.getUser();
-    if (error) throw error;
-    const email = data.user?.email || verifiedUserEmail || $('email').value.trim();
+    // A logged-in device can use its verified session email. A new device
+    // has no session, so use the email typed into the sign-in form instead.
+    let email = verifiedUserEmail || $('email').value.trim();
+    const { data: sessionData, error: sessionError } = await client.auth.getSession();
+    if (sessionError) throw sessionError;
+    if (sessionData.session) {
+      const { data, error } = await client.auth.getUser();
+      if (!error && data.user?.email) email = data.user.email;
+    }
     if (!email) {
-      show('No encontramos un correo asociado a esta sesión. Cierra sesión solo en este dispositivo e introduce tu correo para continuar.', 'error');
+      show('Escribe el correo electrónico de tu cuenta para recuperar la contraseña.', 'error');
       return;
     }
     verifiedUserEmail = email;
