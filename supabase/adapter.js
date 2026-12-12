@@ -16,8 +16,12 @@ export function createAgendaSyncAdapter({ client, organizationId }) {
     async pullModule(moduleKey, { since = null, limit = 500 } = {}) {
       const key = requireText(moduleKey,'moduleKey');
       if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new RangeError('limit must be between 1 and 1000.');
-      let q=client.from('app_records').select('id, organization_id, module_key, record_key, data, version, created_at, updated_at').eq('organization_id',orgId).eq('module_key',key).order('updated_at',{ascending:true}).limit(limit);
-      if(since) q=q.gt('updated_at',since); return unwrap(q);
+      let q=client.from('app_records').select('id, organization_id, module_key, record_key, data, version, created_at, updated_at', { count: 'exact' }).eq('organization_id',orgId).eq('module_key',key).order('updated_at',{ascending:true}).limit(limit);
+      if(since) q=q.gt('updated_at',since);
+      const { data, error, count } = await q;
+      if (error) throw error;
+      if (Number.isInteger(count) && count > limit) throw new RangeError('El módulo contiene más de ' + limit + ' registros; la vista previa se detuvo para evitar una sincronización incompleta.');
+      return data;
     },
     async pullChanges({ afterId=0, limit=500 }={}) {
       if(!Number.isSafeInteger(afterId)||afterId<0) throw new RangeError('afterId must be a non-negative safe integer.');
