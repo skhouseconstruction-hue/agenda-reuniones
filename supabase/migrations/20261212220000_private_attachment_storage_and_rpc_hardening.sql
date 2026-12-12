@@ -1,9 +1,5 @@
--- Private organization-scoped attachment storage and RPC hardening.
+-- Private organization-scoped attachment storage. Trigger RPC grants are managed by their dedicated migration.
 begin;
-
-revoke all on function public.rls_auto_enable() from public;
-revoke all on function public.rls_auto_enable() from anon;
-revoke all on function public.rls_auto_enable() from authenticated;
 
 insert into storage.buckets (id, name, public, file_size_limit)
 values ('mi-agenda-private', 'mi-agenda-private', false, 52428800)
