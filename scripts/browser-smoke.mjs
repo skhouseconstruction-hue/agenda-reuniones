@@ -25,7 +25,16 @@ try {
   browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 844 } });
   // Datos y almacenamiento pertenecen exclusivamente a este contexto efímero.
-  await context.route('https://**/*', route => route.abort());
+  await context.route('https://**/*', route => {
+    if (route.request().url().startsWith('https://esm.sh/@supabase/supabase-js@2')) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/javascript',
+        body: `export function createClient(){return {auth:{getSession:async()=>({data:{session:null},error:null})}};}`
+      });
+    }
+    return route.abort();
+  });
   const page = await context.newPage();
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error.message));
@@ -35,6 +44,17 @@ try {
   // deliberadamente oculto por startup-chooser-no-flash.
   await page.locator('.app').waitFor({ state: 'visible' });
   await page.locator('#home').waitFor({ state: 'visible' });
+
+  // El panel de sincronización debe arrancar de forma segura sin una sesión.
+  await page.locator('#agendaCloudSync').waitFor({ state: 'visible' });
+  await page.locator('#agendaSyncStatus').filter({ hasText: 'No hay una sesión iniciada' }).waitFor({ state: 'visible' });
+  if (!(await page.locator('#agendaSyncPreview').isDisabled())) {
+    throw new Error('La vista previa de nube debe permanecer deshabilitada sin sesión.');
+  }
+  if (!(await page.locator('#agendaSyncPublish').isDisabled()) || !(await page.locator('#agendaSyncApply').isDisabled())) {
+    throw new Error('Las transferencias deben permanecer deshabilitadas sin sesión.');
+  }
+  console.log('✓ Panel de sincronización: carga en navegador y bloquea transferencias sin sesión.');
   if (await page.locator('#agendaChooser').isVisible()) {
     throw new Error('El selector inicial no debería mostrarse en la entrada directa actual.');
   }
