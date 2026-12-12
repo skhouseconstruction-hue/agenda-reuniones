@@ -11,8 +11,9 @@ body{margin:0;padding:20px;min-height:100vh}main{width:min(100%,900px);margin:au
 header,.person{background:#fff;border:1px solid #e1e8f1;border-radius:16px;padding:18px;margin-bottom:14px}
 h1{font-size:25px;color:#17345f;margin:8px 0}p{color:#66758a;line-height:1.5}
 .brand{font-weight:800;color:#17345f;font-size:13px;letter-spacing:.03em}
-button{border:0;border-radius:9px;padding:11px 14px;font-weight:700;cursor:pointer;background:#174f91;color:white}
-button.secondary{background:#edf3fa;color:#23466f}button:disabled{opacity:.55}
+button,.button{border:0;border-radius:9px;padding:11px 14px;font-weight:700;cursor:pointer;background:#174f91;color:white}
+.button{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+button.secondary,.button.secondary{background:#edf3fa;color:#23466f}button:disabled{opacity:.55}
 .status{padding:12px;border-radius:10px;background:#edf3fa;color:#38516e;white-space:pre-wrap;line-height:1.45}
 .status.error{background:#fff0f0;color:#9a2828}.status.ok{background:#edf8f0;color:#23613a}
 .person-top{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
@@ -32,7 +33,7 @@ legend{font-weight:700;color:#344b65;padding:0 6px}
 <header><div class="brand">AGENDA-REUNIONES</div><h1>Usuarios y privilegios</h1>
 <p>Administración de miembros existentes. Los permisos se validan también en PostgreSQL mediante RLS.</p>
 <div id="status" class="status" role="status" aria-live="polite">Comprobando sesión y permisos…</div>
-<div class="actions"><button id="reload" class="secondary" type="button">Actualizar lista</button><button id="signout" class="secondary" type="button">Cerrar sesión</button></div></header>
+<div class="actions"><a class="button secondary" href="./index.html">Volver al menú principal</a><button id="reload" class="secondary" type="button">Actualizar lista</button><button id="signout" class="secondary" type="button">Cerrar sesión</button></div></header>
 <section id="people" aria-live="polite"></section>
 <p class="muted">Esta primera etapa no invita usuarios ni modifica los datos locales de la aplicación. Solo administra miembros ya existentes. Los módulos privados o pendientes de clasificación no se ofrecen para asignación.</p>
 </main><script type="module" src="./supabase/users.mjs"></script></body></html>
