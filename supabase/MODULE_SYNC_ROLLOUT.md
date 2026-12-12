@@ -23,6 +23,12 @@ remain outside this coordinator.
 - No automatic subscription, background loop, migration, or storage mutation
   occurs merely by importing this module.
 
+## Pure event mapper added in this stage
+
+`event-module-mapper.mjs` classifies the existing combined `events` array into `agenda` and `next_visit` using the exact `type === "Próxima visita"` discriminator. It preserves the original event objects and IDs, rejects malformed or duplicate IDs, and does not read/write browser storage. `combineAgendaEvents()` validates both module arrays and returns a combined array; it does not attempt to recreate the historical interleaving/order between separately synchronized modules. The mapper is not yet imported by `index.html`.
+
+Both the coordinator and mapper tests are now part of the stability workflow.
+
 ## Integration boundary
 
 The current app stores meeting events in one local array. Next Visit is an
