@@ -17,7 +17,8 @@ style.textContent = `
 #agendaCloudSync button{border:0;border-radius:10px;padding:10px 13px;font-weight:700;background:#174f91;color:white}
 #agendaCloudSync button:disabled{opacity:.55}
 #agendaCloudSync .sync-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}
-#agendaCloudSync #agendaSyncApply{background:#365d48}\n#agendaCloudSync #agendaSyncFiles{background:#6a527f}
+#agendaCloudSync #agendaSyncApply{background:#365d48}
+#agendaCloudSync #agendaSyncFiles{background:#6a527f}
 #agendaCloudSync .sync-status{margin-top:9px;padding:10px;border-radius:9px;background:#f3f6fb;font-size:13px;white-space:pre-wrap}
 #agendaCloudSync .sync-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
 #agendaCloudSync .sync-stat{padding:9px;border:1px solid #e1e8f0;border-radius:9px;font-size:12px;color:#66758a}
@@ -98,6 +99,7 @@ button.addEventListener('click', async () => {
     latestReport = report;
     publishButton.disabled = !report.safeToPublish || report.totals.localOnly === 0;
     applyButton.disabled = report.totals.conflicts > 0 || report.totals.cloudOnly === 0;
+    filesButton.disabled = !attachmentStorageReady || report.totals.conflicts > 0;
     const stats = document.createElement('div');
     stats.className = 'sync-grid';
     const labels = [
@@ -149,7 +151,10 @@ publishButton.addEventListener('click', async () => {
   show('Subiendo registros nuevos. Mantén abierta esta pantalla…');
   try {
     const result = await window.__agendaCloudSync.publishLocalOnly();
-    show('Publicación terminada: ' + result.count + ' registros enviados. Actualizando vista previa…');
+    if (attachmentStorageReady) {
+      const files = await syncAllAttachments();
+      show('Publicación terminada: ' + result.count + ' registros · ' + files.uploaded + ' archivos subidos · ' + files.downloaded + ' descargados. Actualizando vista previa…');
+    } else show('Se publicaron ' + result.count + ' registros. Los adjuntos quedan pendientes hasta aplicar la migración de almacenamiento. Los archivos locales se conservaron.');
   } catch (error) {
     show('La publicación se detuvo: ' + String(error?.message || error) + '. Si hubo una interrupción, revisa de nuevo las diferencias antes de reintentar.');
   } finally {
@@ -167,7 +172,10 @@ applyButton.addEventListener('click', async () => {
   show('Preparando copia de seguridad y agregando registros nuevos…');
   try {
     const result = await window.__agendaCloudSync.applyCloudOnly();
-    show('Descarga terminada: ' + result.count + ' registros agregados. Actualizando vista previa…');
+    if (attachmentStorageReady) {
+      const files = await syncAllAttachments();
+      show('Descarga terminada: ' + result.count + ' registros · ' + files.downloaded + ' archivos recuperados · ' + files.uploaded + ' subidos. Actualizando vista previa…');
+    } else show('Se agregaron ' + result.count + ' registros. Los adjuntos se recuperarán cuando esté aplicada la migración. Los datos locales se conservaron.');
   } catch (error) {
     show('La descarga se detuvo: ' + String(error?.message || error) + '. Revisa la copia de seguridad y vuelve a consultar las diferencias.');
   } finally {
