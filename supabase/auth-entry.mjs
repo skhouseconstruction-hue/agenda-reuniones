@@ -25,7 +25,8 @@ function showRecoveryForm() {
   panel.classList.add('hidden');
   recoveryForm.classList.remove('hidden');
   show(recoveryParams.get('type') === 'invite' || queryParams.get('type') === 'invite'
-    ? 'Invitación validada. Crea una contraseña para activar tu cuenta.'\n    : 'El enlace fue validado. Escribe y confirma tu nueva contraseña.', 'ok');
+    ? 'Invitación validada. Crea una contraseña para activar tu cuenta.'
+    : 'El enlace fue validado. Escribe y confirma tu nueva contraseña.', 'ok');
 }
 
 function show(message, kind = '') {
