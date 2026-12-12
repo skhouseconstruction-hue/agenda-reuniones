@@ -13,7 +13,11 @@ create table if not exists public.record_attachments (
   file_id text not null check (file_id ~ '^[A-Za-z0-9_-]{1,100}$'),
   bucket_id text not null default 'mi-agenda-private'
     check (bucket_id = 'mi-agenda-private'),
-  object_path text not null unique,
+  object_path text not null unique check (
+    split_part(object_path, '/', 1) = organization_id::text
+    and split_part(object_path, '/', 2) = module_key
+    and cardinality(string_to_array(object_path, '/')) = 4
+  ),
   file_name text not null check (length(trim(file_name)) between 1 and 180),
   mime_type text not null default 'application/octet-stream',
   size_bytes bigint not null check (size_bytes >= 0 and size_bytes <= 52428800),
