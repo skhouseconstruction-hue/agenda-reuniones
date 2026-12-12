@@ -52,6 +52,10 @@ export function createAttachmentSync({ storage, bridge }) {
     return { uploaded, total: local.length };
   }
 
+  async function checkRecord(moduleKey, recordKey) {
+    return storage.list({ moduleKey, recordKey });
+  }
+
   async function applyRecord(moduleKey, recordKey) {
     const remote = await storage.list({ moduleKey, recordKey });
     const local = await bridge.readLocalAttachments(moduleKey, recordKey);
@@ -78,5 +82,5 @@ export function createAttachmentSync({ storage, bridge }) {
     return { downloaded, total: remote.length };
   }
 
-  return Object.freeze({ publishRecord, applyRecord });
+  return Object.freeze({ checkRecord, publishRecord, applyRecord });
 }
