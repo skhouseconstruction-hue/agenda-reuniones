@@ -103,7 +103,7 @@ See [MODULE_MAPPING.md](./MODULE_MAPPING.md) for the source-grounded module cata
 - Conflict handling and safe incremental pull/push using `sync_changes`.
 - A one-time, idempotent import with backup and per-record reconciliation.
 - Private Storage buckets and file policies for IndexedDB attachments.
-- Volunteer/turn assignment rules and fine-grained privilege mapping.
+- User management interface and fine-grained module privilege mapping.
 - End-to-end remote authorization, browser regression, and load tests.
 
 The current schema is a foundation, not a production-ready deployment. No claim is made that it has passed remote or concurrent-load testing.
