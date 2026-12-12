@@ -84,7 +84,8 @@ button.addEventListener('click', async () => {
   show('Consultando diferencias…');
   try {
     const report = await window.__agendaCloudSync.preview();
-    latestReport = report;\n    publishButton.disabled = !report.safeToPublish || report.totals.localOnly === 0;
+    latestReport = report;
+    publishButton.disabled = !report.safeToPublish || report.totals.localOnly === 0;
     applyButton.disabled = report.totals.conflicts > 0 || report.totals.cloudOnly === 0;
     const stats = document.createElement('div');
     stats.className = 'sync-grid';
