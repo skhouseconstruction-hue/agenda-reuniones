@@ -66,6 +66,7 @@ async function initialize() {
       if (!Array.isArray(currentEvents)) {
         throw new Error('No se pudo leer la agenda local antes de aplicar cambios.');
       }
+      window.agendaSyncBridge.backupEvents();
       const combined = appendModuleRecordsPreservingOrder(currentEvents, moduleKey, records);
       window.agendaSyncBridge.replaceEvents(combined);
     }
