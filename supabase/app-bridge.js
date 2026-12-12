@@ -1,5 +1,36 @@
 /* Narrow bridge to the existing Agenda-Reuniones storage functions. */
 const CLOUD_SYNC_BACKUP_KEY = 'mi_agenda_cloud_sync_prechange_backup_v1';
+
+function cloudDataUrlToBlob(value, type) {
+  const parts = String(value || '').split(',');
+  if (parts.length < 2) throw new Error('El archivo local tiene un formato inválido.');
+  const raw = atob(parts.slice(1).join(','));
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i);
+  return new Blob([bytes], { type: type || parts[0].match(/data:([^;]+)/)?.[1] || 'application/octet-stream' });
+}
+function cloudBlobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error || new Error('No se pudo preparar el archivo para guardarlo localmente.'));
+    reader.readAsDataURL(blob);
+  });
+}
+function cloudAsFile(blob, name, type, lastModified) {
+  return new File([blob], name || 'archivo', {
+    type: type || blob.type || 'application/octet-stream',
+    lastModified: Number.isFinite(Number(lastModified)) ? Number(lastModified) : 0
+  });
+}
+function cloudOpenNextVisitDb() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open('mi_agenda_next_visit_media_v1', 1);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error('No se pudo abrir el almacenamiento de Próxima visita.'));
+  });
+}
+
 (() => {
   if (!Array.isArray(events) || typeof save !== 'function') {
     console.error('Agenda sync bridge could not find the existing event store.');
@@ -27,6 +58,81 @@ const CLOUD_SYNC_BACKUP_KEY = 'mi_agenda_cloud_sync_prechange_backup_v1';
       if (typeof renderAgenda === 'function') renderAgenda();
       if (typeof renderUpcoming === 'function') renderUpcoming();
       return true;
+    },
+    async readLocalAttachments(moduleKey, recordKey) {
+      const event = events.find((item) => String(item.id) === String(recordKey));
+      if (!event) throw new Error('No existe el registro local asociado al adjunto: ' + recordKey);
+      if (moduleKey === 'agenda') {
+        if (event.type !== 'Reunión de ancianos') return [];
+        let stored = await elderFilesGet(recordKey);
+        if (!stored.length && Array.isArray(event.elderFiles)) stored = event.elderFiles.filter((item) => item && item.data);
+        return stored.map((item, index) => {
+          const blob = item.data ? cloudDataUrlToBlob(item.data, item.type) : item.blob;
+          if (!(blob instanceof Blob)) throw new Error('No se pudo leer el adjunto local ' + (item.name || index + 1));
+          return {
+            attachmentKey: 'default', index,
+            file: cloudAsFile(blob, item.name, item.type, item.lastModified)
+          };
+        });
+      }
+      if (moduleKey !== 'next_visit' || event.type !== 'Próxima visita') return [];
+      const db = await cloudOpenNextVisitDb();
+      try {
+        const entries = await new Promise((resolve, reject) => {
+          const tx = db.transaction('media', 'readonly');
+          const store = tx.objectStore('media');
+          const keysRequest = store.getAllKeys();
+          keysRequest.onsuccess = async () => {
+            try {
+              const prefix = String(recordKey) + '|';
+              const keys = (keysRequest.result || []).filter((key) => String(key).startsWith(prefix));
+              const rows = [];
+              for (const key of keys) {
+                const request = store.get(key);
+                const values = await new Promise((res, rej) => {
+                  request.onsuccess = () => res(request.result || []);
+                  request.onerror = () => rej(request.error);
+                });
+                const slot = String(key).slice(prefix.length);
+                values.forEach((item, index) => {
+                  if (item?.blob instanceof Blob) rows.push({
+                    attachmentKey: slot, index,
+                    file: cloudAsFile(item.blob, item.name, item.type, item.lastModified)
+                  });
+                });
+              }
+              resolve(rows);
+            } catch (error) { reject(error); }
+          };
+          keysRequest.onerror = () => reject(keysRequest.error);
+          tx.onerror = () => reject(tx.error);
+        });
+        return entries;
+      } finally { db.close(); }
+    },
+    async saveRemoteAttachment(moduleKey, recordKey, attachment) {
+      const event = events.find((item) => String(item.id) === String(recordKey));
+      if (!event) throw new Error('No existe el registro local asociado al archivo remoto.');
+      const file = cloudAsFile(attachment.blob, attachment.name, attachment.type, attachment.lastModified);
+      if (moduleKey === 'agenda' && event.type === 'Reunión de ancianos') {
+        const current = await elderFilesGet(recordKey);
+        if (current.some((item) => item.name === file.name && item.size === file.size && item.type === file.type)) return false;
+        const data = await cloudBlobToDataUrl(file);
+        current.push({ name: file.name, type: file.type, size: file.size, data });
+        await elderFilesPut(recordKey, current);
+        event.elderFiles = current.map((item) => ({ name: item.name, type: item.type, size: item.size }));
+        if (!save()) throw new Error('El archivo se guardó, pero no se pudieron actualizar sus datos locales.');
+        return true;
+      }
+      if (moduleKey === 'next_visit' && event.type === 'Próxima visita') {
+        const slot = String(attachment.attachmentKey || '');
+        if (!/^[A-Za-z0-9_-]{1,120}$/.test(slot)) throw new Error('El apartado del archivo remoto no es válido.');
+        const current = await nvGetMedia(recordKey, slot);
+        if (current.some((item) => item.name === file.name && item.size === file.size && item.type === file.type)) return false;
+        await nvPutMedia(recordKey, slot, [...current.map((item) => item.blob).filter(Boolean), file]);
+        return true;
+      }
+      throw new Error('El módulo no admite este tipo de adjunto.');
     }
   });
 })();
