@@ -14,7 +14,7 @@ create table if not exists public.record_attachments (
   mime_type text not null default 'application/octet-stream',
   size_bytes bigint not null check (size_bytes >= 0 and size_bytes <= 52428800),
   last_modified bigint,
-  uploaded_by uuid not null default auth.uid() references auth.users(id) on delete restrict,
+  uploaded_by uuid default auth.uid() references auth.users(id) on delete set null,
   created_at timestamptz not null default now(),
   unique (organization_id, module_key, record_key, file_id),
   foreign key (organization_id, module_key, record_key)
