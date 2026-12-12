@@ -57,3 +57,36 @@ export function combineAgendaEvents({ agenda, next_visit: nextVisit }) {
   }
   return combined;
 }
+
+/**
+ * Adds cloud-only records without reordering or rewriting existing local events.
+ * Existing IDs must remain present and byte-for-byte equivalent at JSON level.
+ */
+export function appendModuleRecordsPreservingOrder(events, moduleKey, records) {
+  if (moduleKey !== 'agenda' && moduleKey !== 'next_visit') {
+    throw new TypeError('Unsupported shared module: ' + moduleKey);
+  }
+  if (!Array.isArray(records)) throw new TypeError('Module records must be an array.');
+  const partition = partitionAgendaEvents(events);
+  const current = partition[moduleKey];
+  const currentById = new Map(current.map((record) => [String(record.id), record]));
+  const incomingById = new Map();
+  for (const record of records) {
+    if (!record || typeof record !== 'object' || Array.isArray(record) ||
+        record.id === undefined || record.id === null || String(record.id).trim() === '') {
+      throw new TypeError('Every module record must have a non-empty id.');
+    }
+    const id = String(record.id);
+    if (incomingById.has(id)) throw new TypeError('Duplicate module record id: ' + id);
+    incomingById.set(id, record);
+    const existing = currentById.get(id);
+    if (existing && JSON.stringify(existing) !== JSON.stringify(record)) {
+      throw new Error('Existing local record would be overwritten: ' + id);
+    }
+  }
+  for (const id of currentById.keys()) {
+    if (!incomingById.has(id)) throw new Error('Existing local record would be removed: ' + id);
+  }
+  const additions = records.filter((record) => !currentById.has(String(record.id)));
+  return [...events, ...additions];
+}
