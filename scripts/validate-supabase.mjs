@@ -75,10 +75,10 @@ for (const token of [
     throw new Error(`Supabase adapter is missing required isolated capability: ${token}`);
   }
 }
-if (!adapterTests.includes('createRecord performs INSERT only') ||
-    !adapterTests.includes('updateRecord performs UPDATE only') ||
-    !adapterTests.includes('permission errors are returned')) {
-  throw new Error('Adapter tests must prove independent INSERT/UPDATE permissions and RLS error propagation.');
+if (!adapterTests.includes("createRecord performs INSERT only") ||
+    !adapterTests.includes("updateRecord compares expected version and never upserts") ||
+    !adapterTests.includes("database permission errors are returned to the caller")) {
+  throw new Error('Adapter tests must prove insert-only creation, version-guarded updates, and RLS error propagation.');
 }
 if (/service_role/i.test(adapter)) {
   throw new Error('The browser adapter must never contain a service_role key.');
