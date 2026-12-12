@@ -13,7 +13,9 @@ style.textContent = `
 #agendaCloudSync h3{margin:0 0 7px;color:#17345f;font-size:17px}
 #agendaCloudSync p{margin:5px 0;color:#66758a;font-size:13px;line-height:1.45}
 #agendaCloudSync button{border:0;border-radius:10px;padding:10px 13px;font-weight:700;background:#174f91;color:white}
-#agendaCloudSync button:disabled{opacity:.55}\n#agendaCloudSync .sync-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}\n#agendaCloudSync #agendaSyncApply{background:#365d48}
+#agendaCloudSync button:disabled{opacity:.55}
+#agendaCloudSync .sync-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}
+#agendaCloudSync #agendaSyncApply{background:#365d48}
 #agendaCloudSync .sync-status{margin-top:9px;padding:10px;border-radius:9px;background:#f3f6fb;font-size:13px;white-space:pre-wrap}
 #agendaCloudSync .sync-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
 #agendaCloudSync .sync-stat{padding:9px;border:1px solid #e1e8f0;border-radius:9px;font-size:12px;color:#66758a}
@@ -27,7 +29,10 @@ const host = document.querySelector('.app') || document.querySelector('#appRedes
 host.prepend(root);
 const status = root.querySelector('#agendaSyncStatus');
 const results = root.querySelector('#agendaSyncResults');
-const button = root.querySelector('#agendaSyncPreview');\nconst publishButton = root.querySelector('#agendaSyncPublish');\nconst applyButton = root.querySelector('#agendaSyncApply');\nlet latestReport = null;
+const button = root.querySelector('#agendaSyncPreview');
+const publishButton = root.querySelector('#agendaSyncPublish');
+const applyButton = root.querySelector('#agendaSyncApply');
+let latestReport = null;
 
 function show(message) { status.textContent = message; }
 function localModules() {
