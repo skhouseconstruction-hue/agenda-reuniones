@@ -35,8 +35,11 @@ try {
           const user={id:'browser-smoke-user',email:'smoke@example.invalid'};
           const auth={
             async getSession(){return {data:{session:localStorage.getItem('agenda-test-authenticated')==='yes'?{user}:null},error:null};},
-            onAuthStateChange(){return {data:{subscription:{unsubscribe(){}}}};},
-            async signInWithPassword(){return {data:{user},error:null};},
+            async getUser(){return {data:{user:localStorage.getItem('agenda-test-authenticated')==='yes'?user:null},error:null};},
+            onAuthStateChange(callback){return {data:{subscription:{unsubscribe(){}}}};},
+            async signInWithPassword(){localStorage.setItem('agenda-test-authenticated','yes');return {data:{user},error:null};},
+            async resetPasswordForEmail(){return {error:null};},
+            async updateUser(){return {data:{user},error:null};},
             async signOut(){localStorage.removeItem('agenda-test-authenticated');return {error:null};}
           };
           return {auth,from(){const q={select(){return q;},eq(){return q;},then(resolve){resolve({data:[{organization_id:'test-org',status:'active',organizations:{id:'test-org',name:'Agenda de prueba'}}],error:null});}};return q;}};
@@ -51,6 +54,31 @@ try {
   await unauthPage.locator('#loginForm').waitFor({ state: 'visible' });
   await unauthPage.close();
   console.log('✓ Acceso: sin sesión, la entrada principal redirige a iniciar sesión.');
+
+  // Probar el formulario de recuperación en un dispositivo/navegador sin sesión previa.
+  const recoveryPage = await context.newPage();
+  await recoveryPage.addInitScript(() => localStorage.setItem('agenda-test-authenticated', 'yes'));
+  await recoveryPage.goto('http://127.0.0.1:4173/acceso.html#access_token=simulated&type=recovery', { waitUntil: 'load' });
+  await recoveryPage.locator('#recoveryForm').waitFor({ state: 'visible' });
+  await recoveryPage.locator('#newPassword').fill('NuevaClaveSegura123');
+  await recoveryPage.locator('#confirmPassword').fill('NuevaClaveSegura123');
+  await recoveryPage.locator('#recoveryForm button[type="submit"]').click();
+  await recoveryPage.waitForURL('**/index.html');
+  await recoveryPage.locator('.app').waitFor({ state: 'visible' });
+  console.log('✓ Recuperación: detecta el enlace, valida sesión, actualiza contraseña y regresa a Mi Agenda.');
+
+  const forgotPage = await context.newPage();
+  // Reuse of the same browser context preserves the previous simulated login.
+  // Clear it explicitly so this scenario represents a genuinely new device.
+  await forgotPage.addInitScript(() => localStorage.removeItem('agenda-test-authenticated'));
+  await forgotPage.goto('http://127.0.0.1:4173/acceso.html', { waitUntil: 'load' });
+  await forgotPage.locator('#loginForm').waitFor({ state: 'visible' });
+  await forgotPage.locator('#email').fill('smoke@example.invalid');
+  await forgotPage.locator('#forgotButton').click();
+  await forgotPage.locator('#status').filter({ hasText: 'Solicitud enviada' }).waitFor({ state: 'visible' });
+  console.log('✓ Recuperación: envía solicitud usando el correo indicado en el dispositivo nuevo.');
+  await forgotPage.close();
+  await recoveryPage.close();
 
   const page = await context.newPage();
   await page.addInitScript(() => localStorage.setItem('agenda-test-authenticated', 'yes'));
