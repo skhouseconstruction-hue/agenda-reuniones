@@ -16,9 +16,6 @@ const ACTIONS = Object.freeze([
   { key: 'can_update', label: 'Editar' },
   { key: 'can_delete', label: 'Eliminar' }
 ]);
-const FUNCTION_PRIVILEGES = Object.freeze([
-  { key: 'hombre_clave', label: 'Hombre clave' }
-]);
 let organizationId = null;
 let busy = false;
 
@@ -63,37 +60,28 @@ async function load() {
       .eq('organization_id', organizationId).order('created_at', { ascending: true });
     if (memberError) throw memberError;
     const ids = (members || []).map((m) => m.user_id);
-    const [profileResult, moduleResult, functionResult] = await Promise.all([
+    const [profileResult, moduleResult] = await Promise.all([
       ids.length ? client.from('profiles').select('id,display_name').in('id', ids) : Promise.resolve({data:[],error:null}),
       client.from('member_privileges').select('user_id,module_key,can_view,can_create,can_update,can_delete')
         .eq('organization_id', organizationId),
-      client.from('member_function_privileges').select('user_id,privilege_key')
-        .eq('organization_id', organizationId)
     ]);
     if (profileResult.error) throw profileResult.error;
     if (moduleResult.error) throw moduleResult.error;
-    if (functionResult.error) throw functionResult.error;
     const profiles = new Map((profileResult.data || []).map((p) => [p.id, p]));
     const modules = new Map();
     for (const grant of moduleResult.data || []) {
       if (!modules.has(grant.user_id)) modules.set(grant.user_id, new Map());
       modules.get(grant.user_id).set(grant.module_key, grant);
     }
-    const functions = new Map();
-    for (const grant of functionResult.data || []) {
-      if (!functions.has(grant.user_id)) functions.set(grant.user_id, new Set());
-      functions.get(grant.user_id).add(grant.privilege_key);
-    }
     people.innerHTML = '';
     if (!members?.length) {
-      people.innerHTML = '<div class="person">No hay miembros registrados en esta organización.</div>';
+      people.innerHTML = '<div class="person">No hay usuarios registrados en esta organización.</div>';
       return;
     }
     for (const member of members) {
       const profile = profiles.get(member.user_id);
-      const name = profile?.display_name?.trim() || 'Voluntario sin nombre configurado';
+      const name = profile?.display_name?.trim() || 'Usuario sin nombre configurado';
       const memberModules = modules.get(member.user_id) || new Map();
-      const memberFunctions = functions.get(member.user_id) || new Set();
       const card = document.createElement('article');
       card.className = 'person';
       card.dataset.userId = member.user_id;
@@ -107,18 +95,15 @@ async function load() {
             `<label class="check"><input type="checkbox" data-module="${module.key}" data-action="${action.key}" ${grant[action.key] ? 'checked' : ''}> ${action.label}</label>`
           ).join('')}</div></fieldset>`;
         }).join('')}
-        <div class="function"><strong>Privilegios funcionales</strong>
-        ${FUNCTION_PRIVILEGES.map((privilege) => `<label class="check"><input type="checkbox" data-function="${privilege.key}" ${memberFunctions.has(privilege.key) ? 'checked' : ''}> ${privilege.label}</label>`).join('')}
-        </div>
         <div class="actions">
           <button type="button" data-save>Guardar privilegios</button>
           <button type="button" class="secondary" data-status="${member.status === 'active' ? 'suspended' : 'active'}">${member.status === 'active' ? 'Suspender acceso' : 'Reactivar acceso'}</button>
         </div>`;
       people.append(card);
     }
-    show('Miembros cargados. Los cambios se guardan en el servidor y están sujetos a RLS.', 'ok');
+    show('Usuarios cargados. Los cambios se guardan en el servidor y están sujetos a RLS.', 'ok');
   } catch (error) {
-    show(String(error?.message || 'No fue posible cargar los voluntarios.'), 'error');
+    show(String(error?.message || 'No fue posible cargar los usuarios.'), 'error');
     people.replaceChildren();
   } finally {
     busy = false;
@@ -147,20 +132,6 @@ async function savePrivileges(card) {
         const { error } = await query;
         if (error) throw error;
       }
-    }
-    for (const privilege of FUNCTION_PRIVILEGES) {
-      const checked = Boolean(card.querySelector(`[data-function="${privilege.key}"]`)?.checked);
-      let result;
-      if (checked) {
-        result = await client.from('member_function_privileges').upsert({
-          organization_id: organizationId, user_id: userId, privilege_key: privilege.key
-        }, { onConflict: 'organization_id,user_id,privilege_key' });
-      } else {
-        result = await client.from('member_function_privileges').delete()
-          .eq('organization_id', organizationId).eq('user_id', userId)
-          .eq('privilege_key', privilege.key);
-      }
-      if (result.error) throw result.error;
     }
     show('Privilegios guardados correctamente.', 'ok');
     await load();
