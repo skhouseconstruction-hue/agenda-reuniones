@@ -199,7 +199,8 @@ $('inviteForm').addEventListener('submit', async (event) => {
     button.disabled = false;
   }
 });
-\n$('reload').addEventListener('click', () => void load());
+
+$('reload').addEventListener('click', () => void load());
 $('signout').addEventListener('click', async () => {
   const { error } = await client.auth.signOut({ scope: 'local' });
   if (error) show(error.message, 'error');
