@@ -82,30 +82,24 @@ function cloudOpenNextVisitDb() {
           const tx = db.transaction('media', 'readonly');
           const store = tx.objectStore('media');
           const keysRequest = store.getAllKeys();
-          keysRequest.onsuccess = async () => {
-            try {
-              const prefix = String(recordKey) + '|';
-              const keys = (keysRequest.result || []).filter((key) => String(key).startsWith(prefix));
-              const rows = [];
-              for (const key of keys) {
-                const request = store.get(key);
-                const values = await new Promise((res, rej) => {
-                  request.onsuccess = () => res(request.result || []);
-                  request.onerror = () => rej(request.error);
+          const valuesRequest = store.getAll();
+          tx.oncomplete = () => {
+            const prefix = String(recordKey) + '|';
+            const rows = [];
+            (keysRequest.result || []).forEach((key, keyIndex) => {
+              if (!String(key).startsWith(prefix)) return;
+              const slot = String(key).slice(prefix.length);
+              (valuesRequest.result?.[keyIndex] || []).forEach((item, index) => {
+                if (item?.blob instanceof Blob) rows.push({
+                  attachmentKey: slot, index,
+                  file: cloudAsFile(item.blob, item.name, item.type, item.lastModified)
                 });
-                const slot = String(key).slice(prefix.length);
-                values.forEach((item, index) => {
-                  if (item?.blob instanceof Blob) rows.push({
-                    attachmentKey: slot, index,
-                    file: cloudAsFile(item.blob, item.name, item.type, item.lastModified)
-                  });
-                });
-              }
-              resolve(rows);
-            } catch (error) { reject(error); }
+              });
+            });
+            resolve(rows);
           };
-          keysRequest.onerror = () => reject(keysRequest.error);
-          tx.onerror = () => reject(tx.error);
+          tx.onerror = () => reject(tx.error || new Error('No se pudieron leer los archivos de Próxima visita.'));
+          tx.onabort = () => reject(tx.error || new Error('Se canceló la lectura de archivos de Próxima visita.'));
         });
         return entries;
       } finally { db.close(); }
