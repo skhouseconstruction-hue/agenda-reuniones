@@ -163,6 +163,43 @@ people.addEventListener('click', (event) => {
   const statusButton = event.target.closest('[data-status]');
   if (statusButton) void changeStatus(card, statusButton.dataset.status);
 });
+
+$('inviteForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const button = $('inviteButton');
+  button.disabled = true;
+  show('Enviando invitación segura…');
+  try {
+    const { data: sessionData, error: sessionError } = await client.auth.getSession();
+    if (sessionError) throw sessionError;
+    const accessToken = sessionData.session?.access_token;
+    if (!accessToken) throw new Error('Tu sesión expiró. Inicia sesión nuevamente.');
+    const response = await fetch(SUPABASE_URL + '/functions/v1/invite-member', {
+      method: 'POST',
+      headers: {
+        'Authorization': 'Bearer ' + accessToken,
+        'apikey': SUPABASE_PUBLISHABLE_KEY,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        organization_id: organizationId,
+        display_name: $('inviteName').value.trim(),
+        email: $('inviteEmail').value.trim(),
+        redirect_to: 'https://skhouseconstruction-hue.github.io/agenda-reuniones/acceso.html'
+      })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || 'No fue posible agregar al usuario.');
+    $('inviteForm').reset();
+    await load();
+    show(result.message || 'Usuario agregado correctamente.', 'ok');
+  } catch (error) {
+    show('No se pudo agregar el usuario. ' + String(error?.message || ''), 'error');
+  } finally {
+    button.disabled = false;
+  }
+});
+
 $('reload').addEventListener('click', () => void load());
 $('signout').addEventListener('click', async () => {
   const { error } = await client.auth.signOut({ scope: 'local' });
@@ -171,6 +208,7 @@ $('signout').addEventListener('click', async () => {
 });
 try {
   organizationId = await requireAdministrator();
+  $('inviteForm').hidden = false;
   await load();
 } catch (error) {
   show(String(error?.message || 'Acceso denegado.'), 'error');
