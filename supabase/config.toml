@@ -1,1 +1,5 @@
 project_id = "agenda-reuniones"
+
+# Evita colisiones con servicios preinstalados en los runners de CI.
+[local_smtp]
+port = 54326
