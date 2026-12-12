@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#17345f">
+<title>Respaldo y migración | Mi Agenda</title>
+<style>
+:root{font-family:Arial,sans-serif;color:#20334d;background:#f3f6fb}*{box-sizing:border-box}
+body{margin:0;padding:20px}.wrap{max-width:760px;margin:auto;background:#fff;border:1px solid #e1e8f1;border-radius:18px;padding:22px;box-shadow:0 12px 36px #18375b10}
+h1{font-size:23px;margin:0 0 8px;color:#17345f}p{line-height:1.5;color:#617187}
+.step{border:1px solid #e1e8f1;border-radius:13px;padding:15px;margin:14px 0}.step h2{font-size:16px;margin:0 0 8px}
+button{border:0;border-radius:10px;padding:12px 15px;background:#174f91;color:#fff;font-weight:700;cursor:pointer;margin:6px 6px 0 0}button:disabled{opacity:.5;cursor:not-allowed}.secondary{background:#edf3fa;color:#23466f}
+.status{white-space:pre-wrap;background:#f3f6fb;padding:12px;border-radius:10px;font-size:13px;line-height:1.5}.error{background:#fff0f0;color:#9a2828}.ok{background:#edf8f0;color:#23613a}
+small{color:#68778c}.hidden{display:none!important}ul{padding-left:20px;color:#52637a;line-height:1.6}
+</style>
+</head>
+<body>
+<main class="wrap">
+<h1>Respaldo y migración segura</h1>
+<p>Esta herramienta prepara la transferencia de tus registros desde este dispositivo hacia la base central de Mi Agenda. No elimina ni modifica tus datos locales.</p>
+<div id="identity" class="status">Verificando tu sesión…</div>
+<section class="step">
+<h2>1. Crear un respaldo completo de este navegador</h2>
+<p>Guarda las claves de datos de Mi Agenda y los archivos de sus bases IndexedDB conocidas. El respaldo excluye tokens de autenticación.</p>
+<button id="backupButton" disabled>Descargar respaldo</button>
+<div id="backupStatus" class="status">Esperando verificación de sesión.</div>
+</section>
+<section class="step">
+<h2>2. Revisar los registros de Agenda</h2>
+<p>Se revisará el módulo compartido Agenda. Los demás módulos no se migran automáticamente porque requieren confirmar su privacidad y permisos.</p>
+<button id="scanButton" disabled class="secondary">Analizar datos de este dispositivo</button>
+<div id="scanStatus" class="status">Primero crea el respaldo.</div>
+</section>
+<section class="step">
+<h2>3. Importar Agenda a la base central</h2>
+<p>La importación agrega únicamente registros que todavía no existen en la organización. Nunca sobrescribe registros remotos ni elimina datos. Si detecta adjuntos en IndexedDB, se detiene para evitar que las reuniones queden sin sus archivos.</p>
+<button id="importButton" disabled>Importar registros faltantes</button>
+<div id="importStatus" class="status">Pendiente de respaldo y análisis.</div>
+</section>
+<p><strong>Importante:</strong> conserva este dispositivo y sus datos hasta terminar la sincronización de todos los módulos y verificar los archivos adjuntos en los demás dispositivos.</p>
+<button id="backButton" class="secondary">Volver a Mi Agenda</button>
+</main>
+<script type="module">
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './supabase/public-config.mjs';
+
+const $ = id => document.getElementById(id);
+const client = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+  auth: { persistSession:true, autoRefreshToken:true, detectSessionInUrl:true }
+});
+const LOCAL_KEYS = [
+  'mi_agenda_reuniones_v1','mi_agenda_reuniones_backup_v1',
+  'mi_agenda_servicio_v1','mi_agenda_servicio_backup_v1','mi_agenda_servicio_perfil_v1',
+  'mi_agenda_estudios_v1','mi_agenda_estudios_backup_v1',
+  'miAgendaPersonalEntries_v1','miAgendaOrganizerRows_v1','miAgendaLiteraturaRows_v1'
+];
+const ATTACHMENT_DBS = [
+  'mi_agenda_elder_files_v1','mi_agenda_next_visit_media_v1',
+  'miAgendaOrganizerFiles_v1','miAgendaLiteraturaFiles_v1'
+];
+let user=null, memberships=[], selectedOrg=null, backupDone=false, scan=null;
+
+function status(id,message,kind=''){const el=$(id);el.textContent=message;el.className='status'+(kind?' '+kind:'');}
+function bytesToBase64(buffer){let binary='';const bytes=new Uint8Array(buffer);for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));return btoa(binary);}
+async function encodeValue(value){
+  if(value instanceof Blob)return {$type:'Blob',mime:value.type||'application/octet-stream',size:value.size,base64:bytesToBase64(await value.arrayBuffer())};
+  if(value instanceof Date)return {$type:'Date',value:value.toISOString()};
+  if(Array.isArray(value))return Promise.all(value.map(encodeValue));
+  if(value&&typeof value==='object'){const out={};for(const [k,v] of Object.entries(value))out[k]=await encodeValue(v);return out;}
+  return value;
+}
+function openDb(name){return new Promise((resolve,reject)=>{const req=indexedDB.open(name);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);req.onupgradeneeded=()=>{req.transaction.abort();reject(new Error('La base '+name+' no existe en este dispositivo.'));};});}
+async function readDb(name){
+  let db;try{db=await openDb(name);}catch(e){if(String(e?.message||'').includes('no existe'))return {name,stores:[],records:0};throw e;}
+  try{
+    const stores=[];
+    for(const storeName of Array.from(db.objectStoreNames)){
+      const rows=await new Promise((resolve,reject)=>{const tx=db.transaction(storeName,'readonly'),req=tx.objectStore(storeName).getAll();req.onsuccess=()=>resolve(req.result||[]);req.onerror=()=>reject(req.error);});
+      stores.push({name:storeName,records:rows.length,values:await Promise.all(rows.map(encodeValue))});
+    }
+    return {name,stores,records:stores.reduce((n,s)=>n+s.records,0)};
+  }finally{db.close();}
+}
+function downloadJson(name,data){
+  const blob=new Blob([JSON.stringify(data)],{type:'application/json'});
+  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
+}
+async function init(){
+  try{
+    const {data,error}=await client.auth.getSession();if(error)throw error;
+    user=data.session?.user;if(!user){location.replace('./acceso.html');return;}
+    const {data:ms,error:me}=await client.from('organization_members').select('organization_id,status,organizations(id,name)').eq('user_id',user.id).eq('status','active');if(me)throw me;
+    memberships=(ms||[]).filter(x=>x.organizations?.id);
+    if(!memberships.length)throw new Error('Tu cuenta no tiene una organización activa.');
+    selectedOrg=memberships[0].organization_id;
+    if(memberships.length>1)throw new Error('Tu cuenta pertenece a más de una organización. La selección debe configurarse antes de importar.');
+    const {data:grants,error:ge}=await client.from('member_privileges').select('module_key,can_view,can_create,can_manage').eq('organization_id',selectedOrg).eq('user_id',user.id);
+    if(ge)throw ge;
+    const canManage=(grants||[]).some(g=>g.module_key==='*'&&g.can_manage);
+    const agendaGrant=(grants||[]).find(g=>g.module_key==='agenda');
+    const canImport=canManage||!!(agendaGrant?.can_view&&agendaGrant?.can_create);
+    $('identity').textContent='Sesión verificada: '+user.email+'\nOrganización: '+memberships[0].organizations.name+'\nPermiso de importación de Agenda: '+(canImport?'autorizado':'no concedido');
+    if(!canImport)throw new Error('Tu usuario no tiene permisos para consultar y crear registros de Agenda.');
+    $('backupButton').disabled=false;$('scanButton').disabled=false;
+    $('backButton').onclick=()=>location.href='./index.html';
+    $('backupButton').onclick=backup;
+    $('scanButton').onclick=analyze;
+    $('importButton').onclick=importAgenda;
+  }catch(e){status('identity',e.message||String(e),'error');}
+}
+async function backup(){
+  $('backupButton').disabled=true;
+  try{
+    const local={};for(const key of LOCAL_KEYS){const value=localStorage.getItem(key);if(value!==null)local[key]=value;}
+    const dbs=[];for(const name of ATTACHMENT_DBS)dbs.push(await readDb(name));
+    const payload={format:'mi-agenda-local-backup',version:1,createdAt:new Date().toISOString(),origin:location.origin,account:user.email,localStorage:local,indexedDB:dbs};
+    const json=JSON.stringify(payload);if(json.length>150*1024*1024)throw new Error('El respaldo supera 150 MB. Se requiere un respaldo de archivos por partes antes de continuar.');
+    downloadJson('Mi_Agenda_Respaldo_'+new Date().toISOString().replace(/[:.]/g,'-')+'.json',payload);
+    backupDone=true;$('scanButton').disabled=false;
+    status('backupStatus','Respaldo preparado y descargado. Claves locales: '+Object.keys(local).length+' · Bases de archivos: '+dbs.length+' · Registros/archivos: '+dbs.reduce((n,d)=>n+d.records,0),'ok');
+  }catch(e){status('backupStatus','No se pudo crear el respaldo: '+(e.message||e),'error');}
+  finally{$('backupButton').disabled=false;}
+}
+async function analyze(){
+  if(!backupDone){status('scanStatus','Primero descarga el respaldo.');return;}
+  $('scanButton').disabled=true;
+  try{
+    const raw=localStorage.getItem('mi_agenda_reuniones_v1')||localStorage.getItem('mi_agenda_reuniones_backup_v1');
+    if(!raw)throw new Error('No se encontró el almacenamiento local de Agenda en este dispositivo.');
+    const parsed=JSON.parse(raw),events=Array.isArray(parsed)?parsed:parsed?.events;
+    if(!Array.isArray(events))throw new Error('El contenido local de Agenda no tiene la estructura esperada. No se importó nada.');
+    const dbs=[];for(const name of ATTACHMENT_DBS)dbs.push(await readDb(name));
+    const attachments=dbs.reduce((n,d)=>n+d.records,0);
+    const ids=new Set();for(const e of events){if(!e||e.id==null)throw new Error('Se encontró un registro sin identificador. No se importó nada.');const id=String(e.id);if(ids.has(id))throw new Error('Se encontraron identificadores duplicados ('+id+'). No se importó nada.');ids.add(id);}
+    scan={events,attachments};
+    status('scanStatus','Registros de Agenda detectados: '+events.length+'\nAdjuntos encontrados en IndexedDB: '+attachments+'\nIdentificadores: válidos y únicos\n'+(attachments?'La importación queda bloqueada hasta migrar los archivos adjuntos de forma segura.':'No se detectaron archivos adjuntos en las bases inventariadas.'),attachments?'error':'ok');
+    $('importButton').disabled=attachments>0||events.length===0;
+  }catch(e){scan=null;$('importButton').disabled=true;status('scanStatus',e.message||String(e),'error');}
+  finally{$('scanButton').disabled=false;}
+}
+async function importAgenda(){
+  if(!scan||scan.attachments||!backupDone)return;
+  if(!confirm('Se agregarán a la organización únicamente los registros de Agenda que aún no existan. No se sobrescribirá ni borrará ningún registro remoto. ¿Continuar?'))return;
+  $('importButton').disabled=true;
+  try{
+    const {data:existing,error}=await client.from('app_records').select('record_key').eq('organization_id',selectedOrg).eq('module_key','agenda').limit(1000);
+    if(error)throw error;
+    const keys=new Set((existing||[]).map(r=>r.record_key));
+    const missing=scan.events.filter(e=>!keys.has(String(e.id)));
+    let inserted=0;
+    for(let i=0;i<missing.length;i+=20){
+      const batch=missing.slice(i,i+20).map(e=>({organization_id:selectedOrg,module_key:'agenda',record_key:String(e.id),data:e}));
+      const {error:insertError}=await client.from('app_records').insert(batch);
+      if(insertError)throw insertError;
+      inserted+=batch.length;
+      status('importStatus','Importando de forma segura… '+inserted+' de '+missing.length);
+    }
+    const {data:verify,error:verifyError}=await client.from('app_records').select('record_key').eq('organization_id',selectedOrg).eq('module_key','agenda').limit(1000);
+    if(verifyError)throw verifyError;
+    const verified=new Set((verify||[]).map(r=>r.record_key));
+    const absent=scan.events.filter(e=>!verified.has(String(e.id))).length;
+    if(absent)throw new Error('La verificación detectó '+absent+' registros que no llegaron. Conserva el respaldo y no borres datos locales.');
+    status('importStatus','Importación verificada. Registros locales: '+scan.events.length+' · Nuevos en la nube: '+inserted+' · Ya existentes sin sobrescribir: '+(scan.events.length-inserted)+' · Faltantes: 0.\nTus datos locales permanecen intactos.','ok');
+  }catch(e){status('importStatus','La importación se detuvo: '+(e.message||e)+'. No se eliminaron ni modificaron los datos locales.','error');}
+  finally{$('importButton').disabled=false;}
+}
+await init();
+</script>
+</body>
+</html>
