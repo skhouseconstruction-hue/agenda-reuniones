@@ -52,12 +52,14 @@ const client = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
 const LOCAL_KEYS = [
   'mi_agenda_reuniones_v1','mi_agenda_reuniones_backup_v1',
   'mi_agenda_servicio_v1','mi_agenda_servicio_backup_v1','mi_agenda_servicio_perfil_v1',
+  'mi_agenda_servicio_vista_previa_inicio_v1',
   'mi_agenda_estudios_v1','mi_agenda_estudios_backup_v1',
-  'miAgendaPersonalEntries_v1','miAgendaOrganizerRows_v1','miAgendaLiteraturaRows_v1'
+  'miAgendaLiteraturaRows_v1','miAgendaLiteraturaProgramas_v1'
 ];
 const ATTACHMENT_DBS = [
-  'mi_agenda_elder_files_v1','mi_agenda_next_visit_media_v1',
-  'miAgendaOrganizerFiles_v1','miAgendaLiteraturaFiles_v1'
+  {name:'mi_agenda_elder_files_v1',expectedStores:['files']},
+  {name:'mi_agenda_next_visit_media_v1',expectedStores:['media']},
+  {name:'miAgendaLiteraturaFiles_v1',expectedStores:['attachments']}
 ];
 let user=null, memberships=[], selectedOrg=null, backupDone=false, scan=null;
 
