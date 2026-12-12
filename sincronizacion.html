@@ -161,8 +161,8 @@ async function analyze(){
     const attachments=dbs.reduce((n,d)=>n+d.records,0);\n    const inventoryIncomplete=dbs.some(d=>!d.available||(d.missingExpectedStores||[]).length>0);
     const ids=new Set();for(const e of events){if(!e||e.id==null)throw new Error('Se encontró un registro sin identificador. No se importó nada.');const id=String(e.id);if(ids.has(id))throw new Error('Se encontraron identificadores duplicados ('+id+'). No se importó nada.');ids.add(id);}
     scan={events,attachments,inventoryIncomplete};
-    status('scanStatus','Registros de Agenda detectados: '+events.length+'\nAdjuntos encontrados en IndexedDB: '+attachments+'\nIdentificadores: válidos y únicos\n'+(attachments?'La importación queda bloqueada hasta migrar los archivos adjuntos de forma segura.':'No se detectaron archivos adjuntos en las bases inventariadas.'),attachments?'error':'ok');
-    $('importButton').disabled=attachments>0||events.length===0;
+    status('scanStatus','Registros de Agenda detectados: '+events.length+'\nAdjuntos encontrados en IndexedDB: '+attachments+'\nIdentificadores: válidos y únicos\n'+(inventoryIncomplete?'No se pudo verificar completamente el inventario de archivos; la importación queda bloqueada.':attachments?'La importación queda bloqueada hasta migrar los archivos adjuntos de forma segura.':'Inventario verificado; no se detectaron adjuntos.'),(inventoryIncomplete||attachments)?'error':'ok');
+    $('importButton').disabled=inventoryIncomplete||attachments>0||events.length===0;
   }catch(e){scan=null;$('importButton').disabled=true;status('scanStatus',e.message||String(e),'error');}
   finally{$('scanButton').disabled=false;}
 }
