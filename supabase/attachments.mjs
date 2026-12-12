@@ -21,6 +21,11 @@ function safeFileName(value) {
     .replace(/[^a-zA-Z0-9._ -]/g, '_').slice(0, 180);
   return name || 'attachment';
 }
+function safeAttachmentKey(value = 'default') {
+  const key = text(value, 'attachmentKey');
+  if (!/^[A-Za-z0-9_-]{1,120}$/.test(key)) throw new TypeError('attachmentKey contains unsupported characters.');
+  return key;
+}
 function safeFileId(value) {
   const id = text(value, 'fileId');
   if (!/^[A-Za-z0-9_-]{1,100}$/.test(id)) throw new TypeError('fileId contains unsupported characters.');
@@ -56,12 +61,13 @@ export function createAttachmentStorage({ client, organizationId }) {
     ].join('/');
   }
 
-  async function findMetadata(moduleKey, recordKey, fileId) {
+  async function findMetadata(moduleKey, recordKey, attachmentKey, fileId) {
     const result = await client.from('record_attachments')
       .select(METADATA_COLUMNS)
       .eq('organization_id', orgId)
       .eq('module_key', safeModule(moduleKey))
       .eq('record_key', text(recordKey, 'recordKey'))
+      .eq('attachment_key', safeAttachmentKey(attachmentKey))
       .eq('file_id', safeFileId(fileId))
       .maybeSingle();
     const row = unwrap(result);
@@ -71,10 +77,11 @@ export function createAttachmentStorage({ client, organizationId }) {
   }
 
   return Object.freeze({
-    async upload({ moduleKey, recordKey, file, fileId = crypto.randomUUID() }) {
+    async upload({ moduleKey, recordKey, attachmentKey = 'default', file, fileId = crypto.randomUUID() }) {
       requireBlob(file);
       const module = safeModule(moduleKey);
       const record = text(recordKey, 'recordKey');
+      const slot = safeAttachmentKey(attachmentKey);
       const id = safeFileId(fileId);
       const name = safeFileName(file.name || 'attachment');
       const path = objectPath(module, record, id, name);
@@ -88,6 +95,7 @@ export function createAttachmentStorage({ client, organizationId }) {
         organization_id: orgId,
         module_key: module,
         record_key: record,
+        attachment_key: slot,
         file_id: id,
         bucket_id: BUCKET,
         object_path: path,
@@ -103,6 +111,7 @@ export function createAttachmentStorage({ client, organizationId }) {
           ...row,
           bucket: BUCKET,
           fileId: id,
+          attachmentKey: slot,
           name,
           mimeType: metadata.mime_type,
           size: file.size,
@@ -118,13 +127,14 @@ export function createAttachmentStorage({ client, organizationId }) {
       }
     },
 
-    async list({ moduleKey, recordKey }) {
-      const result = await client.from('record_attachments')
+    async list({ moduleKey, recordKey, attachmentKey = null }) {
+      let resultQuery = client.from('record_attachments')
         .select(METADATA_COLUMNS)
         .eq('organization_id', orgId)
         .eq('module_key', safeModule(moduleKey))
-        .eq('record_key', text(recordKey, 'recordKey'))
-        .order('created_at', { ascending: true });
+        .eq('record_key', text(recordKey, 'recordKey'));
+      if (attachmentKey !== null) resultQuery = resultQuery.eq('attachment_key', safeAttachmentKey(attachmentKey));
+      const result = await resultQuery.order('created_at', { ascending: true });
       return unwrap(result) || [];
     },
 
@@ -133,7 +143,7 @@ export function createAttachmentStorage({ client, organizationId }) {
           (attachment.bucket && attachment.bucket !== BUCKET)) {
         throw new TypeError('Invalid Mi Agenda attachment metadata.');
       }
-      const row = await findMetadata(moduleKey, recordKey, attachment.file_id || attachment.fileId);
+      const row = await findMetadata(moduleKey, recordKey, attachment.attachment_key || attachment.attachmentKey || 'default', attachment.file_id || attachment.fileId);
       return unwrap(await bucket.download(row.object_path));
     },
 
@@ -144,12 +154,14 @@ export function createAttachmentStorage({ client, organizationId }) {
       }
       const module = safeModule(moduleKey);
       const record = text(recordKey, 'recordKey');
-      const row = await findMetadata(module, record, attachment.file_id || attachment.fileId);
+      const slot = attachment.attachment_key || attachment.attachmentKey || 'default';
+      const row = await findMetadata(module, record, slot, attachment.file_id || attachment.fileId);
       unwrap(await bucket.remove([row.object_path]));
       const result = await client.from('record_attachments').delete()
         .eq('organization_id', orgId)
         .eq('module_key', module)
         .eq('record_key', record)
+        .eq('attachment_key', row.attachment_key)
         .eq('file_id', row.file_id)
         .select('id');
       const deleted = unwrap(result) || [];
