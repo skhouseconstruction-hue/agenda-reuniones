@@ -94,8 +94,18 @@ button.addEventListener('click', async () => {
     latestReport = report;
     publishButton.disabled = !report.safeToPublish || report.totals.localOnly === 0;
     applyButton.disabled = report.totals.conflicts > 0 || report.totals.cloudOnly === 0;
-    attachmentsButton.disabled = report.totals.conflicts > 0 || !attachmentSync ||
-      !report.modules.some((module) => module.identical.length > 0);
+    let attachmentIssue = '';
+    let attachmentReady = false;
+    const attachmentProbe = report.modules.find((module) => module.identical.length > 0);
+    if (!report.totals.conflicts && attachmentSync && attachmentProbe) {
+      try {
+        await attachmentSync.checkRecord(attachmentProbe.moduleKey, attachmentProbe.identical[0]);
+        attachmentReady = true;
+      } catch (error) {
+        attachmentIssue = String(error?.message || error);
+      }
+    }
+    attachmentsButton.disabled = !attachmentReady;
     const stats = document.createElement('div');
     stats.className = 'sync-grid';
     const labels = [
@@ -127,7 +137,10 @@ button.addEventListener('click', async () => {
       }
     }
     show(report.safeToPublish
-      ? 'Vista previa terminada. No se escribió ni descargó nada.'
+      ? 'Vista previa terminada. No se escribió ni descargó nada.' +
+        (attachmentReady ? ' La consulta de adjuntos privados está disponible.' :
+          attachmentIssue ? ' Adjuntos deshabilitados: ' + attachmentIssue :
+          ' El botón de adjuntos se habilitará cuando haya registros idénticos en ambos lados.')
       : 'Vista previa terminada. Hay conflictos; no debe iniciarse ninguna transferencia.');
   } catch (error) {
     show('No se pudo completar la vista previa: ' + String(error?.message || error));
