@@ -207,6 +207,7 @@ $('signout').addEventListener('click', async () => {
 });
 try {
   organizationId = await requireAdministrator();
+  $('inviteForm').hidden = false;
   await load();
 } catch (error) {
   show(String(error?.message || 'Acceso denegado.'), 'error');
