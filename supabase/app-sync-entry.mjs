@@ -2,6 +2,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './public-config.mjs';
 import { createAgendaSyncAdapter } from './adapter.js';
 import { createSafeModuleSync } from './module-sync.mjs';
+import { createAttachmentStorage } from './attachments.mjs';
+import { createAttachmentSync } from './attachment-sync.mjs';
 import { partitionAgendaEvents, appendModuleRecordsPreservingOrder } from './event-module-mapper.mjs';
 
 const client = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
@@ -16,6 +18,7 @@ style.textContent = `
 #agendaCloudSync button:disabled{opacity:.55}
 #agendaCloudSync .sync-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}
 #agendaCloudSync #agendaSyncApply{background:#365d48}
+#agendaCloudSync #agendaSyncAttachments{background:#67518b}
 #agendaCloudSync .sync-status{margin-top:9px;padding:10px;border-radius:9px;background:#f3f6fb;font-size:13px;white-space:pre-wrap}
 #agendaCloudSync .sync-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
 #agendaCloudSync .sync-stat{padding:9px;border:1px solid #e1e8f0;border-radius:9px;font-size:12px;color:#66758a}
@@ -24,7 +27,7 @@ style.textContent = `
 document.head.append(style);
 const root = document.createElement('section');
 root.id = 'agendaCloudSync';
-root.innerHTML = '<h3>☁️ Sincronización de Agenda</h3><p>Primero revisa las diferencias. Las transferencias son manuales y solo agregan registros que no existen en el otro lado. Los conflictos bloquean ambas acciones.</p><button id="agendaSyncPreview" type="button">Revisar diferencias</button><div class="sync-actions"><button id="agendaSyncPublish" type="button" disabled>Subir registros nuevos</button><button id="agendaSyncApply" type="button" disabled>Descargar registros nuevos</button></div><div id="agendaSyncStatus" class="sync-status" role="status">Comprobando sesión…</div><div id="agendaSyncResults"></div>';
+root.innerHTML = '<h3>☁️ Sincronización de Agenda</h3><p>Primero revisa las diferencias. Las transferencias son manuales y solo agregan registros que no existen en el otro lado. Los conflictos bloquean ambas acciones.</p><button id="agendaSyncPreview" type="button">Revisar diferencias</button><div class="sync-actions"><button id="agendaSyncPublish" type="button" disabled>Subir registros nuevos</button><button id="agendaSyncApply" type="button" disabled>Descargar registros nuevos</button><button id="agendaSyncAttachments" type="button" disabled>Sincronizar adjuntos</button></div><div id="agendaSyncStatus" class="sync-status" role="status">Comprobando sesión…</div><div id="agendaSyncResults"></div>';
 const host = document.querySelector('.app') || document.querySelector('#appRedesignMain') || document.body;
 host.prepend(root);
 const status = root.querySelector('#agendaSyncStatus');
@@ -32,7 +35,9 @@ const results = root.querySelector('#agendaSyncResults');
 const button = root.querySelector('#agendaSyncPreview');
 const publishButton = root.querySelector('#agendaSyncPublish');
 const applyButton = root.querySelector('#agendaSyncApply');
+const attachmentsButton = root.querySelector('#agendaSyncAttachments');
 let latestReport = null;
+let attachmentSync = null;
 
 function show(message) { status.textContent = message; }
 function localModules() {
@@ -62,6 +67,8 @@ async function initialize() {
   }
   const organization = active[0].organizations;
   const adapter = createAgendaSyncAdapter({ client, organizationId: active[0].organization_id });
+  const attachmentStorage = createAttachmentStorage({ client, organizationId: active[0].organization_id });
+  attachmentSync = createAttachmentSync({ storage: attachmentStorage, bridge: window.agendaSyncBridge });
   window.__agendaCloudSync = createSafeModuleSync({
     adapter,
     moduleKeys: ['agenda', 'next_visit'],
@@ -87,6 +94,8 @@ button.addEventListener('click', async () => {
     latestReport = report;
     publishButton.disabled = !report.safeToPublish || report.totals.localOnly === 0;
     applyButton.disabled = report.totals.conflicts > 0 || report.totals.cloudOnly === 0;
+    attachmentsButton.disabled = report.totals.conflicts > 0 || !attachmentSync ||
+      !report.modules.some((module) => module.identical.length > 0);
     const stats = document.createElement('div');
     stats.className = 'sync-grid';
     const labels = [
@@ -134,11 +143,20 @@ publishButton.addEventListener('click', async () => {
   if (!window.confirm('Se subirán ' + count + ' registros nuevos de Agenda y Próxima visita. No se actualizarán ni eliminarán registros existentes. ¿Continuar?')) return;
   publishButton.disabled = true;
   applyButton.disabled = true;
+  attachmentsButton.disabled = true;
   button.disabled = true;
   show('Subiendo registros nuevos. Mantén abierta esta pantalla…');
   try {
     const result = await window.__agendaCloudSync.publishLocalOnly();
-    show('Publicación terminada: ' + result.count + ' registros enviados. Actualizando vista previa…');
+    let attachmentCount = 0;
+    if (attachmentSync) {
+      for (const record of result.published) {
+        const uploaded = await attachmentSync.publishRecord(record.moduleKey, record.id);
+        const downloaded = await attachmentSync.applyRecord(record.moduleKey, record.id);
+        attachmentCount += uploaded.uploaded + downloaded.downloaded;
+      }
+    }
+    show('Publicación terminada: ' + result.count + ' registros enviados; ' + attachmentCount + ' adjuntos transferidos. Actualizando vista previa…');
   } catch (error) {
     show('La publicación se detuvo: ' + String(error?.message || error) + '. Si hubo una interrupción, revisa de nuevo las diferencias antes de reintentar.');
   } finally {
@@ -152,13 +170,55 @@ applyButton.addEventListener('click', async () => {
   if (!window.confirm('Se agregarán ' + count + ' registros que solo existen en la nube. Antes de guardar se creará una copia de seguridad local. No se sobrescribirán ni eliminarán registros existentes. ¿Continuar?')) return;
   publishButton.disabled = true;
   applyButton.disabled = true;
+  attachmentsButton.disabled = true;
   button.disabled = true;
   show('Preparando copia de seguridad y agregando registros nuevos…');
   try {
     const result = await window.__agendaCloudSync.applyCloudOnly();
-    show('Descarga terminada: ' + result.count + ' registros agregados. Actualizando vista previa…');
+    let attachmentCount = 0;
+    if (attachmentSync) {
+      for (const record of result.applied) {
+        const uploaded = await attachmentSync.publishRecord(record.moduleKey, record.id);
+        const downloaded = await attachmentSync.applyRecord(record.moduleKey, record.id);
+        attachmentCount += uploaded.uploaded + downloaded.downloaded;
+      }
+    }
+    show('Descarga terminada: ' + result.count + ' registros agregados; ' + attachmentCount + ' adjuntos transferidos. Actualizando vista previa…');
   } catch (error) {
     show('La descarga se detuvo: ' + String(error?.message || error) + '. Revisa la copia de seguridad y vuelve a consultar las diferencias.');
+  } finally {
+    button.disabled = false;
+    await button.click();
+  }
+});
+
+
+attachmentsButton.addEventListener('click', async () => {
+  if (!latestReport || !attachmentSync || latestReport.totals.conflicts) return;
+  const records = latestReport.modules.flatMap((module) =>
+    module.identical.map((id) => ({ moduleKey: module.moduleKey, id })));
+  if (!records.length) return;
+  if (!window.confirm('Se revisarán los adjuntos de ' + records.length +
+      ' registros que ya existen en ambos lados. Se agregarán archivos faltantes sin borrar archivos locales. ¿Continuar?')) return;
+  publishButton.disabled = true;
+  applyButton.disabled = true;
+  attachmentsButton.disabled = true;
+  button.disabled = true;
+  show('Sincronizando adjuntos privados. Los archivos locales se conservarán…');
+  let uploaded = 0, downloaded = 0;
+  try {
+    for (const record of records) {
+      const sent = await attachmentSync.publishRecord(record.moduleKey, record.id);
+      const received = await attachmentSync.applyRecord(record.moduleKey, record.id);
+      uploaded += sent.uploaded;
+      downloaded += received.downloaded;
+    }
+    show('Adjuntos revisados: ' + uploaded + ' subidos y ' + downloaded +
+      ' descargados. No se eliminó ningún archivo local. Actualizando vista previa…');
+  } catch (error) {
+    show('La sincronización de adjuntos se detuvo: ' +
+      String(error?.message || error) +
+      '. Los archivos locales se conservaron; revisa que la migración y el bucket privado estén habilitados antes de reintentar.');
   } finally {
     button.disabled = false;
     await button.click();
