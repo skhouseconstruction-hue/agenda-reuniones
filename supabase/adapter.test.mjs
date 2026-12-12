@@ -48,3 +48,15 @@ test('database permission errors are returned to the caller',async()=>{
  const a=createAgendaSyncAdapter({client,organizationId:'org-1'});
  await assert.rejects(a.createRecord('agenda','event-1',{}),e=>e===error);
 });
+
+test('pullModule rejects an over-limit result instead of silently truncating it', async () => {
+ const {client}=makeClient();
+ const originalFrom=client.from.bind(client);
+ client.from=(table)=>{
+  const query=originalFrom(table);
+  query.then=(resolve)=>resolve({data:[],error:null,count:1001});
+  return query;
+ };
+ const adapter=createAgendaSyncAdapter({client,organizationId:'org-1'});
+ await assert.rejects(adapter.pullModule('agenda',{limit:1000}),RangeError);
+});
