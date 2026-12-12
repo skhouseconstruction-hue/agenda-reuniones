@@ -16,6 +16,7 @@ create table if not exists public.record_attachments (
   object_path text not null unique check (
     split_part(object_path, '/', 1) = organization_id::text
     and split_part(object_path, '/', 2) = module_key
+    and split_part(object_path, '/', 3) = encode(convert_to(record_key, 'UTF8'), 'hex')
     and cardinality(string_to_array(object_path, '/')) = 4
   ),
   file_name text not null check (length(trim(file_name)) between 1 and 180),
@@ -71,6 +72,12 @@ using (
   and cardinality(storage.foldername(name)) >= 3
   and (storage.foldername(name))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
   and private.has_module_permission((storage.foldername(name))[1]::uuid, (storage.foldername(name))[2], 'view')
+  and exists (
+    select 1 from public.app_records r
+    where r.organization_id = (storage.foldername(name))[1]::uuid
+      and r.module_key = (storage.foldername(name))[2]
+      and encode(convert_to(r.record_key, 'UTF8'), 'hex') = (storage.foldername(name))[3]
+  )
 );
 
 drop policy if exists "Mi Agenda members can upload authorized attachments" on storage.objects;
@@ -86,6 +93,7 @@ with check (
     select 1 from public.app_records r
     where r.organization_id = (storage.foldername(name))[1]::uuid
       and r.module_key = (storage.foldername(name))[2]
+      and encode(convert_to(r.record_key, 'UTF8'), 'hex') = (storage.foldername(name))[3]
   )
 );
 
@@ -100,6 +108,12 @@ using (
   and cardinality(storage.foldername(name)) >= 3
   and (storage.foldername(name))[1] ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
   and private.has_module_permission((storage.foldername(name))[1]::uuid, (storage.foldername(name))[2], 'delete')
+  and exists (
+    select 1 from public.app_records r
+    where r.organization_id = (storage.foldername(name))[1]::uuid
+      and r.module_key = (storage.foldername(name))[2]
+      and encode(convert_to(r.record_key, 'UTF8'), 'hex') = (storage.foldername(name))[3]
+  )
 );
 
 commit;
