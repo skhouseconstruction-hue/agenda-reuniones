@@ -7,6 +7,7 @@ const form = $('loginForm'), status = $('status'), loginButton = $('loginButton'
 const panel = $('sessionPanel'), sessionInfo = $('sessionInfo');
 const openAppButton = $('openAppButton');
 const recoveryForm = $('recoveryForm');
+const usersLink = $('usersLink');
 let verifiedUserEmail = '';
 const client = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
@@ -24,6 +25,7 @@ function safeError(error) {
 async function renderSession(user) {
   verifiedUserEmail = user?.email || '';
   if (!user) {
+    usersLink?.classList.add('hidden');
     panel.classList.add('hidden');
     form.classList.remove('hidden');
     return false;
@@ -41,6 +43,15 @@ async function renderSession(user) {
     }
     sessionInfo.textContent = 'Identidad verificada: ' + user.email + '\nOrganización(es): ' +
       active.map((item) => item.organizations.name).join(', ');
+    usersLink?.classList.add('hidden');
+    for (const membership of active) {
+      const { data: grants, error: grantError } = await client.from('member_privileges')
+        .select('module_key,can_manage')
+        .eq('organization_id', membership.organization_id)
+        .eq('user_id', user.id).eq('module_key', '*').eq('can_manage', true);
+      if (grantError) throw grantError;
+      if (grants?.length) { usersLink?.classList.remove('hidden'); break; }
+    }
     openAppButton?.classList.remove('hidden');
     show('Inicio de sesión correcto. La conexión de los módulos aún está desactivada para proteger los datos existentes.', 'ok');
     return true;

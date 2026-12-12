@@ -43,11 +43,11 @@ No dividir estos tipos en tablas/módulos distintos hasta que se confirme que re
 - Respaldos `*_backup_v1`: solo recuperación local; no importarlos como registros.
 - Preferencia `mi_agenda_servicio_vista_previa_inicio_v1`: configuración local; no sincronizar.
 
-## 4. Privilegios desde Voluntarios
+## 4. Privilegios por usuario
 
-El requisito funcional es que el administrador configure los privilegios dentro de la ficha de cada voluntario y que esos privilegios gobiernen la interfaz y el servidor. La base SQL ya tiene `member_privileges` con `module_key`, `can_view`, `can_create`, `can_update`, `can_delete` y `can_manage`; las políticas RLS consultan esos permisos.
+El requisito funcional es que el administrador configure los privilegios dentro de la ficha de cada usuario y que esos privilegios gobiernen la interfaz y el servidor. La base SQL ya tiene `member_privileges` con `module_key`, `can_view`, `can_create`, `can_update`, `can_delete` y `can_manage`; las políticas RLS consultan esos permisos.
 
-**Hallazgo importante:** en la rama `main` inspeccionada de este repositorio no se encontró un módulo, pantalla ni estructura de datos identificable como `Voluntarios` o `Privilegios`. Por tanto, no es seguro conectar todavía `member_privileges` a una interfaz supuesta ni crear una pantalla paralela. La integración deberá reutilizar la ficha Voluntarios existente cuando su código fuente esté disponible en esta base de trabajo, o incorporar el módulo aprobado por separado.
+**Hallazgo importante:** en la rama `main` inspeccionada de este repositorio no se encontró un módulo, pantalla ni estructura de datos identificable como `Usuarios` o `Privilegios`. Por tanto, no es seguro conectar todavía `member_privileges` a una interfaz supuesta ni crear una pantalla paralela. La integración deberá reutilizar el módulo Usuarios existente cuando su código fuente esté disponible en esta base de trabajo, o incorporar el módulo aprobado por separado.
 
 Propuesta de claves de permiso para revisión, no activadas:
 - `agenda`
@@ -58,7 +58,7 @@ Propuesta de claves de permiso para revisión, no activadas:
 - `organizer`
 - `literature`
 
-El comodín `*` queda reservado para administrador explícito de la organización, no para asignarlo automáticamente a voluntarios. `Hombre clave` es un privilegio funcional de persona para la asignación de turnos; no debe convertirse por sí solo en permiso administrativo ni equivaler a `can_manage`.
+El comodín `*` queda reservado para administrador explícito de la organización, no para asignarlo automáticamente a usuarios. Los permisos administrativos se limitan a las acciones configuradas por módulo.
 
 ## 5. Privacidad y brechas de esquema
 
@@ -76,7 +76,7 @@ Antes de habilitar estos módulos se necesita decidir:
 1. Mantener intactos los almacenes locales y respaldos.
 2. Aprobar este catálogo de módulos, su alcance y su privacidad.
 3. Diseñar el modelo de registros privados y Storage privado antes de importar esos datos.
-4. Integrar los privilegios en la ficha real de Voluntarios; probar las mismas decisiones en UI y RLS.
+4. Integrar los privilegios en el módulo Usuarios; probar las mismas decisiones en UI y RLS.
 5. Crear un importador idempotente con conteos y reconciliación por `record_key`.
 6. Probar con fixtures sintéticos y cuentas de roles distintos en Supabase local.
 7. Hacer piloto en un proyecto remoto de pruebas con respaldo verificable.
