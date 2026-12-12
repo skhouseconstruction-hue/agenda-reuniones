@@ -8,7 +8,7 @@ function fixture() {
   const calls = { uploads: 0, downloads: 0, saved: 0 };
   const storage = {
     async list({ moduleKey, recordKey }) {
-      return [...(remote.get(moduleKey + '|' + recordKey)?.values() || [])];
+      return [...(remote.get(moduleKey + '|' + recordKey)?.values() || [])].map(({ file, ...metadata }) => metadata);
     },
     async upload(args) {
       calls.uploads += 1;
@@ -17,12 +17,15 @@ function fixture() {
       rows.set(args.fileId, {
         file_id: args.fileId, attachment_key: args.attachmentKey,
         file_name: args.file.name, mime_type: args.file.type,
-        size_bytes: args.file.size, last_modified: args.file.lastModified
+        size_bytes: args.file.size, last_modified: args.file.lastModified, file: args.file
       });
       remote.set(key, rows);
     },
     async download({ attachment }) {
       calls.downloads += 1;
+      const row = remote.get([...remote.keys()].find((key) => key.endsWith('|' + attachment.record_key)) || '')?.get(attachment.file_id);
+      if (row?.file) return row.file;
+      for (const rows of remote.values()) if (rows.has(attachment.file_id)) return rows.get(attachment.file_id).file;
       return new Blob(['remote content'], { type: attachment.mime_type });
     }
   };
@@ -34,7 +37,8 @@ function fixture() {
       calls.saved += 1;
       const key = moduleKey + '|' + recordKey;
       const rows = local.get(key) || [];
-      rows.push({ attachmentKey: attachment.attachmentKey, index: rows.length, file: attachment.blob });
+      const file = new File([attachment.blob], attachment.name, { type: attachment.type });
+      rows.push({ attachmentKey: attachment.attachmentKey, index: rows.length, file });
       local.set(key, rows);
     }
   };
@@ -91,4 +95,18 @@ test('file identity does not change when another local file is removed and array
   const retry = await f.sync.publishRecord('agenda', 'meeting-2');
   assert.equal(retry.uploaded, 0);
   assert.equal(f.calls.uploads, 2);
+});
+
+test('a second device does not download the same file twice after restoring it locally', async () => {
+  const f = fixture();
+  const file = new Blob(['same binary'], { type: 'application/pdf' });
+  Object.defineProperty(file, 'name', { value: 'agenda.pdf' });
+  f.local.set('agenda|meeting-3', [{ attachmentKey: 'default', index: 0, file }]);
+  await f.sync.publishRecord('agenda', 'meeting-3');
+  f.local.set('agenda|meeting-3', []);
+  const first = await f.sync.applyRecord('agenda', 'meeting-3');
+  const second = await f.sync.applyRecord('agenda', 'meeting-3');
+  assert.equal(first.downloaded, 1);
+  assert.equal(second.downloaded, 0);
+  assert.equal(f.calls.downloads, 1);
 });
