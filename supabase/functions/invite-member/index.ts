@@ -117,7 +117,7 @@ Deno.serve(async (req: Request) => {
     createdNewAuthUser = true;
   }
 
-  const { data: profile, error: profileReadError } = await admin.from("profiles").select("display_name").eq("id", invitedUser.id).maybeSingle();\n  if (profileReadError) { if (createdNewAuthUser) await admin.auth.admin.deleteUser(invitedUser.id); return reply(500, { error: "Could not verify the user profile." }); }
+  if (!invitedUser) return reply(500, { error: "Could not resolve the invited account." });\n\n  const { data: profile, error: profileReadError } = await admin.from("profiles").select("display_name").eq("id", invitedUser.id).maybeSingle();\n  if (profileReadError) { if (createdNewAuthUser) await admin.auth.admin.deleteUser(invitedUser.id); return reply(500, { error: "Could not verify the user profile." }); }
   if (!profile?.display_name?.trim()) {
     const { error: profileError } = await admin.from("profiles")
       .upsert({ id: invitedUser.id, display_name: displayName }, { onConflict: "id" });
