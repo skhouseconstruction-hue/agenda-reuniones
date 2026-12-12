@@ -76,7 +76,7 @@ test('uploads object and persists organization/module/record metadata without ov
   const meta = await storage.upload({
     moduleKey: 'literatura', recordKey: 'reunion 1', file, fileId: 'file-1'
   });
-  const path = org + '/literatura/reunion%201/file-1-programa.pdf';
+  const path = org + '/literatura/7265756e696f6e2031/file-1-programa.pdf';
   assert.equal(meta.bucket_id, 'mi-agenda-private');
   assert.equal(meta.object_path, path);
   assert.equal(meta.fileId, 'file-1');
