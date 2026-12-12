@@ -2,6 +2,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './public-config.mjs';
 import { createAgendaSyncAdapter } from './adapter.js';
 import { createSafeModuleSync } from './module-sync.mjs';
+import { createAttachmentStorage } from './attachments.mjs';
+import { createAttachmentSync } from './attachment-sync.mjs';
 import { partitionAgendaEvents, appendModuleRecordsPreservingOrder } from './event-module-mapper.mjs';
 
 const client = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
@@ -15,7 +17,7 @@ style.textContent = `
 #agendaCloudSync button{border:0;border-radius:10px;padding:10px 13px;font-weight:700;background:#174f91;color:white}
 #agendaCloudSync button:disabled{opacity:.55}
 #agendaCloudSync .sync-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}
-#agendaCloudSync #agendaSyncApply{background:#365d48}
+#agendaCloudSync #agendaSyncApply{background:#365d48}\n#agendaCloudSync #agendaSyncFiles{background:#6a527f}
 #agendaCloudSync .sync-status{margin-top:9px;padding:10px;border-radius:9px;background:#f3f6fb;font-size:13px;white-space:pre-wrap}
 #agendaCloudSync .sync-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
 #agendaCloudSync .sync-stat{padding:9px;border:1px solid #e1e8f0;border-radius:9px;font-size:12px;color:#66758a}
@@ -24,7 +26,7 @@ style.textContent = `
 document.head.append(style);
 const root = document.createElement('section');
 root.id = 'agendaCloudSync';
-root.innerHTML = '<h3>☁️ Sincronización de Agenda</h3><p>Primero revisa las diferencias. Las transferencias son manuales y solo agregan registros que no existen en el otro lado. Los conflictos bloquean ambas acciones.</p><button id="agendaSyncPreview" type="button">Revisar diferencias</button><div class="sync-actions"><button id="agendaSyncPublish" type="button" disabled>Subir registros nuevos</button><button id="agendaSyncApply" type="button" disabled>Descargar registros nuevos</button></div><div id="agendaSyncStatus" class="sync-status" role="status">Comprobando sesión…</div><div id="agendaSyncResults"></div>';
+root.innerHTML = '<h3>☁️ Sincronización de Agenda</h3><p>Primero revisa las diferencias. Las transferencias son manuales y solo agregan registros que no existen en el otro lado. Los conflictos bloquean ambas acciones.</p><button id="agendaSyncPreview" type="button">Revisar diferencias</button><div class="sync-actions"><button id="agendaSyncPublish" type="button" disabled>Subir registros nuevos</button><button id="agendaSyncApply" type="button" disabled>Descargar registros nuevos</button><button id="agendaSyncFiles" type="button" disabled>Sincronizar adjuntos</button></div><div id="agendaSyncStatus" class="sync-status" role="status">Comprobando sesión…</div><div id="agendaSyncResults"></div>';
 const host = document.querySelector('.app') || document.querySelector('#appRedesignMain') || document.body;
 host.prepend(root);
 const status = root.querySelector('#agendaSyncStatus');
@@ -32,6 +34,8 @@ const results = root.querySelector('#agendaSyncResults');
 const button = root.querySelector('#agendaSyncPreview');
 const publishButton = root.querySelector('#agendaSyncPublish');
 const applyButton = root.querySelector('#agendaSyncApply');
+const filesButton = root.querySelector('#agendaSyncFiles');
+let attachmentStorageReady = false;
 let latestReport = null;
 
 function show(message) { status.textContent = message; }
@@ -62,6 +66,12 @@ async function initialize() {
   }
   const organization = active[0].organizations;
   const adapter = createAgendaSyncAdapter({ client, organizationId: active[0].organization_id });
+  const attachmentStorage = createAttachmentStorage({ client, organizationId: active[0].organization_id });
+  window.__agendaAttachmentSync = createAttachmentSync({ storage: attachmentStorage, bridge: window.agendaSyncBridge });
+  const { error: attachmentTableError } = await client.from('record_attachments').select('id').limit(1);
+  attachmentStorageReady = !attachmentTableError;
+  filesButton.disabled = !attachmentStorageReady;
+  if (!attachmentStorageReady) filesButton.textContent = 'Adjuntos (migración pendiente)';
   window.__agendaCloudSync = createSafeModuleSync({
     adapter,
     moduleKeys: ['agenda', 'next_visit'],
@@ -161,6 +171,46 @@ applyButton.addEventListener('click', async () => {
     show('La descarga se detuvo: ' + String(error?.message || error) + '. Revisa la copia de seguridad y vuelve a consultar las diferencias.');
   } finally {
     button.disabled = false;
+    await button.click();
+  }
+});
+
+async function syncAllAttachments() {
+  if (!attachmentStorageReady || !window.__agendaAttachmentSync) {
+    throw new Error('El almacenamiento central de adjuntos aún no está disponible. La migración de metadatos debe aplicarse primero.');
+  }
+  const local = localModules();
+  let uploaded = 0, downloaded = 0, checked = 0;
+  for (const moduleKey of ['agenda', 'next_visit']) {
+    const cloud = await window.__agendaCloudSync.adapter?.pullModule?.(moduleKey, { limit: 1000 });
+    const cloudRows = Array.isArray(cloud) ? cloud : [];
+    const cloudIds = new Set(cloudRows.map((row) => String(row.record_key)));
+    for (const record of local[moduleKey]) {
+      if (!cloudIds.has(String(record.id))) continue;
+      const pushed = await window.__agendaAttachmentSync.publishRecord(moduleKey, String(record.id));
+      const pulled = await window.__agendaAttachmentSync.applyRecord(moduleKey, String(record.id));
+      uploaded += pushed.uploaded;
+      downloaded += pulled.downloaded;
+      checked += 1;
+    }
+  }
+  return { uploaded, downloaded, checked };
+}
+filesButton.addEventListener('click', async () => {
+  if (!attachmentStorageReady) return;
+  filesButton.disabled = true;
+  publishButton.disabled = true;
+  applyButton.disabled = true;
+  button.disabled = true;
+  show('Comprobando y sincronizando los adjuntos de los registros compartidos…');
+  try {
+    const result = await syncAllAttachments();
+    show('Adjuntos sincronizados: ' + result.uploaded + ' subidos · ' + result.downloaded + ' descargados · ' + result.checked + ' registros revisados. Los archivos locales se conservaron.');
+  } catch (error) {
+    show('La sincronización de adjuntos quedó incompleta: ' + String(error?.message || error) + '. Los archivos locales no se eliminaron; vuelve a intentarlo después de revisar permisos y conexión.');
+  } finally {
+    button.disabled = false;
+    filesButton.disabled = !attachmentStorageReady;
     await button.click();
   }
 });
