@@ -26,6 +26,7 @@ function cloudAsFile(blob, name, type, lastModified) {
 function cloudOpenNextVisitDb() {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open('mi_agenda_next_visit_media_v1', 1);
+    request.onupgradeneeded = () => { if (!request.result.objectStoreNames.contains('media')) request.result.createObjectStore('media'); };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error || new Error('No se pudo abrir el almacenamiento de Próxima visita.'));
   });
