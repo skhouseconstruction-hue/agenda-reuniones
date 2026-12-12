@@ -69,7 +69,7 @@ for (const token of [
   "from('app_records')",
   "from('sync_changes')",
   "table:'sync_changes'",
-  "filter: 'organization_id=eq.' + orgId"
+  "filter:'organization_id=eq.'+orgId"
 ]) {
   if (!adapter.includes(token)) {
     throw new Error(`Supabase adapter is missing required isolated capability: ${token}`);
