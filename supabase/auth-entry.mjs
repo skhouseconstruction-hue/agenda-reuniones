@@ -54,6 +54,11 @@ form.addEventListener('submit', async (event) => {
     const result = await auth.signIn($('email').value, $('password').value);
     $('password').value = '';
     await renderSession(result.user);
+    const returnTo = new URLSearchParams(window.location.search).get('returnTo');
+    if (returnTo && returnTo.startsWith('/') && !returnTo.startsWith('//')) {
+      window.location.replace(returnTo);
+      return;
+    }
   } catch (error) {
     $('password').value = '';
     show(safeError(error), 'error');
@@ -98,6 +103,10 @@ const restored = await auth.restoreSession().catch((error) => {
   return { user: null };
 });
 await renderSession(restored.user);
+const initialReturnTo = new URLSearchParams(window.location.search).get('returnTo');
+if (restored.user && initialReturnTo && initialReturnTo.startsWith('/') && !initialReturnTo.startsWith('//')) {
+  window.location.replace(initialReturnTo);
+}
 auth.onSessionChange(({ event, user }) => {
   if (event === 'PASSWORD_RECOVERY') {
     recoveryForm.classList.remove('hidden');
