@@ -91,7 +91,7 @@ insert into public.record_attachments (
 ) values (
   '20000000-0000-4000-8000-000000000011',
   'agenda', 'attachment-event', 'weekImage', 'attachment-1',
-  '20000000-0000-4000-8000-000000000011/agenda/attachment-event/attachment-1-notes.pdf',
+  '20000000-0000-4000-8000-000000000011/agenda/6174746163686d656e742d6576656e74/attachment-1-notes.pdf',
   'notes.pdf', 'application/pdf', 1024
 );
 
