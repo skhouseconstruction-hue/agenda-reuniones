@@ -68,7 +68,11 @@ try {
   console.log('✓ Recuperación: detecta el enlace, valida sesión, actualiza contraseña y regresa a Mi Agenda.');
 
   const forgotPage = await context.newPage();
+  // Reuse of the same browser context preserves the previous simulated login.
+  // Clear it explicitly so this scenario represents a genuinely new device.
+  await forgotPage.addInitScript(() => localStorage.removeItem('agenda-test-authenticated'));
   await forgotPage.goto('http://127.0.0.1:4173/acceso.html', { waitUntil: 'load' });
+  await forgotPage.locator('#loginForm').waitFor({ state: 'visible' });
   await forgotPage.locator('#email').fill('smoke@example.invalid');
   await forgotPage.locator('#forgotButton').click();
   await forgotPage.locator('#status').filter({ hasText: 'Solicitud enviada' }).waitFor({ state: 'visible' });
