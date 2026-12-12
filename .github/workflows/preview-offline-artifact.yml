@@ -1,0 +1,96 @@
+name: Vista previa descargable (sin producción)
+
+on:
+  push:
+    branches:
+      - integration/agenda-sync-on-main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: offline-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-preview:
+    name: Preparar paquete de vista previa sin conexión a la nube
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar la rama de integración
+        uses: actions/checkout@v4
+
+      - name: Crear copia aislada de la aplicación
+        shell: bash
+        run: |
+          mkdir -p preview/site
+          rsync -a --exclude='.git' --exclude='.github' --exclude='supabase' ./ preview/site/
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          index = Path("preview/site/index.html")
+          html = index.read_text(encoding="utf-8")
+
+          # La vista previa no debe pedir inicio de sesión ni cargar código de sincronización.
+          html = re.sub(
+              r'\s*<style>html\.auth-pending body\{visibility:hidden\}</style>\s*'
+              r'<script>document\.documentElement\.classList\.add\(\'auth-pending\'\);</script>\s*'
+              r'<script type="module" src="\./supabase/auth-guard\.mjs"></script>',
+              '',
+              html,
+              flags=re.I,
+          )
+          html = re.sub(
+              r'\s*<script[^>]+src=["\']\./supabase/(?:app-bridge\.js|app-sync-entry\.mjs)["\'][^>]*>\s*</script>',
+              '',
+              html,
+              flags=re.I,
+          )
+          html = re.sub(r'\s*<script[^>]+src=["\'][^"\']*supabase/[^"\']*["\'][^>]*>\s*</script>', '', html, flags=re.I)
+          html = html.replace(' class="auth-pending"', '')
+          notice = (
+              '<div role="status" style="margin:0 auto 14px;max-width:720px;'
+              'padding:12px 14px;border:1px solid #b8c9e8;border-radius:14px;'
+              'background:#eef4ff;color:#183b70;font:14px Arial,sans-serif">'
+              '<strong>Vista previa de prueba — modo local.</strong> '
+              'La sincronización y el inicio de sesión están desactivados. '
+              'Los cambios se guardan únicamente en este navegador y no llegan a la nube.'
+              '</div>'
+          )
+          html, count = re.subn(r'(<body\b[^>]*>)', r'\1' + notice, html, count=1, flags=re.I)
+          if count != 1:
+              raise SystemExit("No se encontró la etiqueta body; se cancela el paquete.")
+          if "auth-guard.mjs" in html or "app-sync-entry.mjs" in html or "app-bridge.js" in html:
+              raise SystemExit("Quedó una referencia a autenticación o sincronización; se cancela el paquete.")
+          index.write_text(html, encoding="utf-8")
+          PY
+
+          cat > preview/LEEME.txt <<'EOF'
+          MI AGENDA — VISTA PREVIA LOCAL
+
+          Este paquete es únicamente para revisar la interfaz y las funciones locales.
+          El inicio de sesión y la sincronización con la nube están desactivados.
+          No introduzcas contraseñas ni datos reales.
+
+          Para abrirlo:
+          1. Descomprime el ZIP en una computadora.
+          2. Abre la carpeta site.
+          3. Abre index.html en un navegador moderno.
+
+          Los registros que agregues aquí se guardan solo en el almacenamiento local
+          de este navegador. No se comparten con otros dispositivos ni con producción.
+          Esta vista previa no valida la sincronización real entre celular y tablet.
+          EOF
+
+          cd preview
+          zip -qr ../mi-agenda-preview-offline.zip .
+
+      - name: Publicar paquete descargable de prueba
+        uses: actions/upload-artifact@v4
+        with:
+          name: mi-agenda-preview-offline
+          path: mi-agenda-preview-offline.zip
+          if-no-files-found: error
+          retention-days: 7
