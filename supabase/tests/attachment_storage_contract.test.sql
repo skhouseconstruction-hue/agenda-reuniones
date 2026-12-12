@@ -86,17 +86,17 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000011', true);
 
 insert into public.record_attachments (
-  organization_id, module_key, record_key, file_id, object_path,
+  organization_id, module_key, record_key, attachment_key, file_id, object_path,
   file_name, mime_type, size_bytes
 ) values (
   '20000000-0000-4000-8000-000000000011',
-  'agenda', 'attachment-event', 'attachment-1',
+  'agenda', 'attachment-event', 'weekImage', 'attachment-1',
   '20000000-0000-4000-8000-000000000011/agenda/attachment-event/attachment-1-notes.pdf',
   'notes.pdf', 'application/pdf', 1024
 );
 
 select is(
-  (select count(*)::integer from public.record_attachments where file_id = 'attachment-1'),
+  (select count(*)::integer from public.record_attachments where file_id = 'attachment-1' and attachment_key = 'weekImage'),
   1,
   'a member with view/create privileges can register an attachment for an existing record'
 );
