@@ -51,6 +51,75 @@ async function cloudReadAllMedia() {
     });
   } finally { db.close(); }
 }
+
+function cloudOpenOrganizerDb() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open('miAgendaOrganizerFiles_v1', 1);
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains('attachments')) request.result.createObjectStore('attachments');
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error('No se pudo abrir Mi Organizador.'));
+  });
+}
+async function cloudReadOrganizerFiles() {
+  const db = await cloudOpenOrganizerDb();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction('attachments', 'readonly');
+      const store = tx.objectStore('attachments');
+      const keys = store.getAllKeys(), values = store.getAll();
+      tx.oncomplete = () => resolve((keys.result || []).map((key, index) => ({ key, value: values.result[index] })));
+      tx.onerror = () => reject(tx.error || new Error('No se pudieron respaldar los adjuntos de Mi Organizador.'));
+      tx.onabort = () => reject(tx.error || new Error('Se canceló el respaldo de Mi Organizador.'));
+    });
+  } finally { db.close(); }
+}
+async function cloudGetOrganizerFile(recordKey) {
+  const db = await cloudOpenOrganizerDb();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction('attachments', 'readonly');
+      const request = tx.objectStore('attachments').get(String(recordKey));
+      request.onsuccess = () => resolve(request.result || null);
+      request.onerror = () => reject(request.error || new Error('No se pudo leer el adjunto de Mi Organizador.'));
+    });
+  } finally { db.close(); }
+}
+async function cloudPutOrganizerFile(recordKey, file) {
+  const db = await cloudOpenOrganizerDb();
+  try {
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction('attachments', 'readwrite');
+      tx.objectStore('attachments').put(file, String(recordKey));
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error || new Error('No se pudo guardar el adjunto de Mi Organizador.'));
+      tx.onabort = () => reject(tx.error || new Error('Se canceló el guardado del adjunto de Mi Organizador.'));
+    });
+  } finally { db.close(); }
+}
+function cloudReadOrganizerRows() {
+  let rows;
+  try { rows = JSON.parse(localStorage.getItem('miAgendaOrganizerRows_v1') || '[]'); }
+  catch (error) { throw new Error('No se pudieron leer los registros de Mi Organizador.'); }
+  if (!Array.isArray(rows)) throw new TypeError('Los registros de Mi Organizador no tienen el formato esperado.');
+  return rows.map((row) => structuredClone(row));
+}
+function cloudWriteOrganizerRows(rows) {
+  if (!Array.isArray(rows)) throw new TypeError('Los registros de Mi Organizador deben ser una lista.');
+  const previous = localStorage.getItem('miAgendaOrganizerRows_v1');
+  try {
+    localStorage.setItem('miAgendaOrganizerRows_v1', JSON.stringify(rows));
+    const verified = JSON.parse(localStorage.getItem('miAgendaOrganizerRows_v1') || 'null');
+    if (!Array.isArray(verified) || JSON.stringify(verified) !== JSON.stringify(rows)) throw new Error('La verificación local no coincide.');
+    return true;
+  } catch (error) {
+    if (previous === null) localStorage.removeItem('miAgendaOrganizerRows_v1');
+    else localStorage.setItem('miAgendaOrganizerRows_v1', previous);
+    throw new Error('No se pudieron guardar y verificar los registros de Mi Organizador. ' + String(error?.message || error));
+  }
+}
+
 const CLOUD_BLOB_COMPARE_CHUNK_SIZE = 1024 * 1024;
 async function cloudBlobBytesEqual(left, right) {
   if (!(left instanceof Blob) || !(right instanceof Blob) ||
@@ -117,7 +186,10 @@ async function cloudWriteAndVerifyBackup(snapshot) {
       }
     }
     if (!saved || JSON.stringify(saved.events) !== JSON.stringify(snapshot.events) ||
-        JSON.stringify(saved.elderFiles) !== JSON.stringify(snapshot.elderFiles) || !mediaBytesMatch) {
+        JSON.stringify(saved.elderFiles) !== JSON.stringify(snapshot.elderFiles) ||
+        JSON.stringify(saved.organizerRows) !== JSON.stringify(snapshot.organizerRows) ||
+        !Array.isArray(saved.organizerFiles) || saved.organizerFiles.length !== snapshot.organizerFiles.length ||
+        !mediaBytesMatch) {
       throw new Error('La verificación del respaldo no coincide con los datos originales.');
     }
     return key;
@@ -140,6 +212,8 @@ function cloudOpenNextVisitDb() {
   }
   window.agendaSyncBridge = Object.freeze({
     readEvents() { return events.map((event) => structuredClone(event)); },
+    readOrganizerRows() { return cloudReadOrganizerRows(); },
+    replaceOrganizerRows(nextRows) { return cloudWriteOrganizerRows(nextRows); },
     async backupEvents() {
       const eventSnapshot = events.map((event) => structuredClone(event));
       const elderFiles = [];
@@ -150,11 +224,15 @@ function cloudOpenNextVisitDb() {
         }
       }
       const nextVisitMedia = await cloudReadAllMedia();
+      const organizerRows = cloudReadOrganizerRows();
+      const organizerFiles = await cloudReadOrganizerFiles();
       const snapshot = {
         savedAt: new Date().toISOString(),
         events: eventSnapshot,
         elderFiles,
-        nextVisitMedia
+        nextVisitMedia,
+        organizerRows,
+        organizerFiles
       };
       try {
         return await cloudWriteAndVerifyBackup(snapshot);
@@ -172,6 +250,13 @@ function cloudOpenNextVisitDb() {
       return true;
     },
     async readLocalAttachments(moduleKey, recordKey) {
+      if (moduleKey === 'mi_organizer') {
+        const row = cloudReadOrganizerRows().find((item) => String(item.id) === String(recordKey));
+        if (!row || !row.fileName) return [];
+        const file = await cloudGetOrganizerFile(recordKey);
+        if (!file) return [];
+        return [{ attachmentKey: 'default', index: 0, file: cloudAsFile(file, file.name || row.fileName, file.type, file.lastModified) }];
+      }
       const event = events.find((item) => String(item.id) === String(recordKey));
       if (!event) throw new Error('No existe el registro local asociado al adjunto: ' + recordKey);
       if (moduleKey === 'agenda') {
@@ -221,6 +306,18 @@ function cloudOpenNextVisitDb() {
       } finally { db.close(); }
     },
     async saveRemoteAttachment(moduleKey, recordKey, attachment) {
+      if (moduleKey === 'mi_organizer') {
+        const rows = cloudReadOrganizerRows();
+        const row = rows.find((item) => String(item.id) === String(recordKey));
+        if (!row) throw new Error('No existe el pendiente local asociado al archivo remoto.');
+        const current = await cloudGetOrganizerFile(recordKey);
+        if (current) return true;
+        const file = cloudAsFile(attachment.blob, attachment.name, attachment.type, attachment.lastModified);
+        await cloudPutOrganizerFile(recordKey, file);
+        row.fileName = file.name;
+        cloudWriteOrganizerRows(rows);
+        return true;
+      }
       const event = events.find((item) => String(item.id) === String(recordKey));
       if (!event) throw new Error('No existe el registro local asociado al archivo remoto.');
       const file = cloudAsFile(attachment.blob, attachment.name, attachment.type, attachment.lastModified);
