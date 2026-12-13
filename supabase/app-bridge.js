@@ -51,6 +51,19 @@ async function cloudReadAllMedia() {
     });
   } finally { db.close(); }
 }
+async function cloudBlobBytesEqual(left, right) {
+  if (!(left instanceof Blob) || !(right instanceof Blob) ||
+      left.size !== right.size || left.type !== right.type) return false;
+  const [leftBuffer, rightBuffer] = await Promise.all([left.arrayBuffer(), right.arrayBuffer()]);
+  const leftBytes = new Uint8Array(leftBuffer);
+  const rightBytes = new Uint8Array(rightBuffer);
+  if (leftBytes.length !== rightBytes.length) return false;
+  for (let index = 0; index < leftBytes.length; index += 1) {
+    if (leftBytes[index] !== rightBytes[index]) return false;
+  }
+  return true;
+}
+
 async function cloudWriteAndVerifyBackup(snapshot) {
   const db = await cloudOpenBackupDb();
   try {
@@ -68,7 +81,7 @@ async function cloudWriteAndVerifyBackup(snapshot) {
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error || new Error('No se pudo verificar el respaldo.'));
     });
-    const mediaMatches = Array.isArray(saved?.nextVisitMedia) &&
+    const mediaMetadataMatches = Array.isArray(saved?.nextVisitMedia) &&
       saved.nextVisitMedia.length === snapshot.nextVisitMedia.length &&
       saved.nextVisitMedia.every((entry, index) => {
         const original = snapshot.nextVisitMedia[index];
@@ -81,8 +94,21 @@ async function cloudWriteAndVerifyBackup(snapshot) {
             file?.blob?.type === source?.blob?.type;
         });
       });
+    let mediaBytesMatch = mediaMetadataMatches;
+    if (mediaMetadataMatches) {
+      for (let entryIndex = 0; entryIndex < saved.nextVisitMedia.length && mediaBytesMatch; entryIndex += 1) {
+        const savedFiles = saved.nextVisitMedia[entryIndex].value;
+        const originalFiles = snapshot.nextVisitMedia[entryIndex].value;
+        for (let fileIndex = 0; fileIndex < savedFiles.length; fileIndex += 1) {
+          if (!await cloudBlobBytesEqual(savedFiles[fileIndex]?.blob, originalFiles[fileIndex]?.blob)) {
+            mediaBytesMatch = false;
+            break;
+          }
+        }
+      }
+    }
     if (!saved || JSON.stringify(saved.events) !== JSON.stringify(snapshot.events) ||
-        JSON.stringify(saved.elderFiles) !== JSON.stringify(snapshot.elderFiles) || !mediaMatches) {
+        JSON.stringify(saved.elderFiles) !== JSON.stringify(snapshot.elderFiles) || !mediaBytesMatch) {
       throw new Error('La verificación del respaldo no coincide con los datos originales.');
     }
     return key;
