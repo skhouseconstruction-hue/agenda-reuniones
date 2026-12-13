@@ -81,7 +81,7 @@ try {
   await recoveryPage.close();
 
   const page = await context.newPage();
-  await page.addInitScript(() => localStorage.setItem('agenda-test-authenticated', 'yes'));
+  await page.addInitScript(() => { localStorage.setItem('agenda-test-authenticated', 'yes'); localStorage.setItem('miAgendaOrganizerRows_v1', '[]'); });
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error.message));
   await page.goto('http://127.0.0.1:4173/', { waitUntil: 'load' });
@@ -109,6 +109,21 @@ try {
     throw new Error('El selector inicial no debería mostrarse en la entrada directa actual.');
   }
   console.log('✓ Inicio actual: entrada directa a Mi Agenda y pantalla Inicio visible.');
+
+  // Mi organizador: comprobar en viewport de tablet que eliminar no active Agregar fila.
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.evaluate(() => window.openMiOrganizer());
+  await page.locator('#miOrganizerPanel').waitFor({ state: 'visible' });
+  await page.locator('#miOrganizerAdd').click();
+  await page.locator('#moRows tr').waitFor({ state: 'visible' });
+  if (await page.locator('#moRows tr').count() !== 1) throw new Error('Agregar fila debe crear exactamente una fila.');
+  page.once('dialog', dialog => dialog.accept());
+  await page.locator('#moRows [data-delete]').click();
+  await page.waitForFunction(() => document.querySelectorAll('#moRows tr').length === 0);
+  if (await page.locator('#moRows tr').count() !== 0) throw new Error('Eliminar fila activó una inserción inesperada en Mi organizador.');
+  console.log('✓ Mi organizador en viewport tablet: agregar crea una fila y eliminar la deja en cero.');
+  await page.evaluate(() => goHome());
+  await page.locator('#home').waitFor({ state: 'visible' });
 
   // Cambiar al módulo Agenda personal desde el selector integrado del menú lateral.
   const switcher = page.locator('#appAgendaSwitcher');
