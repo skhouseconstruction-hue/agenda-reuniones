@@ -99,6 +99,7 @@ async function cloudPutOrganizerFile(recordKey, file) {
   } finally { db.close(); }
 }
 function cloudReadOrganizerRows() {
+  if (typeof window.miOrganizerSyncBridge?.readRows === 'function') return window.miOrganizerSyncBridge.readRows();
   let rows;
   try { rows = JSON.parse(localStorage.getItem('miAgendaOrganizerRows_v1') || '[]'); }
   catch (error) { throw new Error('No se pudieron leer los registros de Mi Organizador.'); }
@@ -107,6 +108,7 @@ function cloudReadOrganizerRows() {
 }
 function cloudWriteOrganizerRows(rows) {
   if (!Array.isArray(rows)) throw new TypeError('Los registros de Mi Organizador deben ser una lista.');
+  if (typeof window.miOrganizerSyncBridge?.replaceRows === 'function') return window.miOrganizerSyncBridge.replaceRows(rows);
   const previous = localStorage.getItem('miAgendaOrganizerRows_v1');
   try {
     localStorage.setItem('miAgendaOrganizerRows_v1', JSON.stringify(rows));
