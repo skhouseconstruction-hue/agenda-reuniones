@@ -28,6 +28,8 @@ jobs:
         run: node --test scripts/regression-indexeddb.test.mjs
       - name: Probar respaldos de servicio, estudios y agenda
         run: node --test scripts/regression-module-storage.test.mjs
+      - name: Verificar contenido binario de respaldos de sincronización
+        run: node --test supabase/app-bridge.backup.test.mjs
 
       - name: Validar base de Supabase aislada
         run: node scripts/validate-supabase.mjs
