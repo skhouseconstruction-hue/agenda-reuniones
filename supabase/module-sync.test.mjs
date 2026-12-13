@@ -74,3 +74,19 @@ test('rejects duplicate local ids before any remote write', async () => {
   await assert.rejects(sync.preview(), /duplicate id/);
   assert.equal(calls.length, 0);
 });
+
+test('treats JSON objects with different property order as identical', async () => {
+  const { sync } = fixture({
+    local: [{ id: 'same', title: 'Agenda', nested: { first: 1, second: 2 } }],
+    cloud: [{
+      record_key: 'same',
+      data: { nested: { second: 2, first: 1 }, title: 'Agenda', id: 'same' },
+      version: 3
+    }]
+  });
+  const report = await sync.preview();
+  assert.equal(report.totals.identical, 1);
+  assert.equal(report.totals.conflicts, 0);
+  assert.equal(report.totals.localOnly, 0);
+  assert.equal(report.totals.cloudOnly, 0);
+});
