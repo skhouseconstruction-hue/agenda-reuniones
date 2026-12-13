@@ -5,6 +5,7 @@ import { createSafeModuleSync } from './module-sync.mjs';
 import { createAttachmentStorage } from './attachments.mjs';
 import { createAttachmentSync } from './attachment-sync.mjs';
 import { partitionAgendaEvents, appendModuleRecordsPreservingOrder } from './event-module-mapper.mjs';
+import { createAutomaticSync } from './automatic-sync.mjs';
 
 const client = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
@@ -27,7 +28,7 @@ style.textContent = `
 document.head.append(style);
 const root = document.createElement('section');
 root.id = 'agendaCloudSync';
-root.innerHTML = '<h3>🔄 Sincronización</h3><p>Revisa primero las diferencias entre este dispositivo y la nube. Las transferencias son manuales: solo agregan registros faltantes; los conflictos bloquean las operaciones.</p><button id="agendaSyncPreview" type="button">Revisar diferencias</button><div class="sync-actions"><button id="agendaSyncPublish" type="button" disabled>Subir registros nuevos</button><button id="agendaSyncApply" type="button" disabled>Descargar registros nuevos</button><button id="agendaSyncAttachments" type="button" disabled>Sincronizar adjuntos</button></div><div id="agendaSyncStatus" class="sync-status" role="status">Comprobando sesión…</div><div id="agendaSyncResults"></div>';
+root.innerHTML = '<h3>🔄 Sincronización</h3><p>La sincronización automática revisa cambios al abrir la aplicación, al recuperar conexión y periódicamente. Los botones manuales siguen disponibles como respaldo. Solo agrega registros faltantes; los conflictos detienen la transferencia.</p><button id="agendaSyncPreview" type="button">Revisar diferencias</button><div class="sync-actions"><button id="agendaSyncPublish" type="button" disabled>Subir registros nuevos</button><button id="agendaSyncApply" type="button" disabled>Descargar registros nuevos</button><button id="agendaSyncAttachments" type="button" disabled>Sincronizar adjuntos</button></div><div id="agendaSyncStatus" class="sync-status" role="status">Comprobando sesión…</div><div id="agendaSyncResults"></div>';
 const host = document.querySelector('#configPanel');
 if (!host) throw new Error('No se encontró el panel de Configuración para mostrar la sincronización.');
 const configHeader = host.querySelector(':scope > .top');
@@ -41,6 +42,7 @@ const applyButton = root.querySelector('#agendaSyncApply');
 const attachmentsButton = root.querySelector('#agendaSyncAttachments');
 let latestReport = null;
 let attachmentSync = null;
+let automaticSync = null;
 
 function show(message) { status.textContent = message; }
 function localModules() {
@@ -107,7 +109,10 @@ async function initialize() {
       window.agendaSyncBridge.replaceEvents(combined);
     }
   });
-  show('Sesión verificada · ' + organization.name + '\nLa vista previa está lista. No se ha modificado ningún dato.');
+  show('Sesión verificada · ' + organization.name + '\nActivando sincronización automática…');
+  automaticSync = createAutomaticSync({ sync: window.__agendaCloudSync, attachmentSync, intervalMs: 30000, onStatus: show });
+  automaticSync.start();
+  window.addEventListener('pagehide', () => automaticSync?.stop(), { once: true });
 }
 button.addEventListener('click', async () => {
   button.disabled = true;
