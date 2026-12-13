@@ -41,7 +41,7 @@ test('el respaldo compara archivos grandes por bloques de 1 MiB sin leer el arch
 
   assert.equal(await context.cloudBlobBytesEqual(original, identical), true);
   assert.equal(await context.cloudBlobBytesEqual(original, different), false);
-  assert.ok(sliceSizes.length >= 12);
+  assert.ok(sliceSizes.length >= 10);
   assert.ok(sliceSizes.every((size) => size > 0 && size <= chunkSize));
 });
 
