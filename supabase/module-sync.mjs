@@ -1,4 +1,4 @@
-/**
+/** 
  * Conservative synchronization coordinator for approved shared modules.
  *
  * This module deliberately does not start itself, touch browser storage, or
@@ -6,6 +6,16 @@
  * either side. Existing local records are inserted remotely only after an
  * explicit publishLocalOnly() call and only when no conflicts exist.
  */
+function canonicalJson(value) {
+  if (Array.isArray(value)) return '[' + value.map(canonicalJson).join(',') + ']';
+  if (value && typeof value === 'object') {
+    return '{' + Object.keys(value).sort().map((key) =>
+      JSON.stringify(key) + ':' + canonicalJson(value[key])
+    ).join(',') + '}';
+  }
+  return JSON.stringify(value);
+}
+
 export function createSafeModuleSync({ adapter, moduleKeys, readLocal, writeLocal }) {
   if (!adapter || typeof adapter.pullModule !== 'function' ||
       typeof adapter.createRecord !== 'function') {
@@ -49,7 +59,7 @@ export function createSafeModuleSync({ adapter, moduleKeys, readLocal, writeLoca
       for (const [id, record] of local) {
         const remote = cloud.get(id);
         if (!remote) localOnly.push({ id, data: record });
-        else if (JSON.stringify(record) === JSON.stringify(remote.data)) identical.push(id);
+        else if (canonicalJson(record) === canonicalJson(remote.data)) identical.push(id);
         else conflicts.push({ id, local: record, cloud: remote.data, version: remote.version });
       }
       for (const [id, row] of cloud) {
