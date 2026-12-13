@@ -7,6 +7,16 @@
  */
 const NEXT_VISIT_TYPE = 'Próxima visita';
 
+function canonicalJson(value) {
+  if (Array.isArray(value)) return '[' + value.map(canonicalJson).join(',') + ']';
+  if (value && typeof value === 'object') {
+    return '{' + Object.keys(value).sort().map((key) =>
+      JSON.stringify(key) + ':' + canonicalJson(value[key])
+    ).join(',') + '}';
+  }
+  return JSON.stringify(value);
+}
+
 export function partitionAgendaEvents(events) {
   if (!Array.isArray(events)) {
     throw new TypeError('The local events value must be an array.');
@@ -60,7 +70,7 @@ export function combineAgendaEvents({ agenda, next_visit: nextVisit }) {
 
 /**
  * Adds cloud-only records without reordering or rewriting existing local events.
- * Existing IDs must remain present and byte-for-byte equivalent at JSON level.
+ * Existing IDs must remain present and semantically identical as JSON data.
  */
 export function appendModuleRecordsPreservingOrder(events, moduleKey, records) {
   if (moduleKey !== 'agenda' && moduleKey !== 'next_visit') {
@@ -77,16 +87,16 @@ export function appendModuleRecordsPreservingOrder(events, moduleKey, records) {
       throw new TypeError('Every module record must have a non-empty id.');
     }
     const id = String(record.id);
-    if (moduleKey === 'next_visit' && record.type !== 'Próxima visita') {
+    if (moduleKey === 'next_visit' && record.type !== NEXT_VISIT_TYPE) {
       throw new TypeError('A next_visit record must use the Próxima visita event type: ' + id);
     }
-    if (moduleKey === 'agenda' && record.type === 'Próxima visita') {
+    if (moduleKey === 'agenda' && record.type === NEXT_VISIT_TYPE) {
       throw new TypeError('A Próxima visita record cannot be stored in agenda: ' + id);
     }
     if (incomingById.has(id)) throw new TypeError('Duplicate module record id: ' + id);
     incomingById.set(id, record);
     const existing = currentById.get(id);
-    if (existing && JSON.stringify(existing) !== JSON.stringify(record)) {
+    if (existing && canonicalJson(existing) !== canonicalJson(record)) {
       throw new Error('Existing local record would be overwritten: ' + id);
     }
   }
