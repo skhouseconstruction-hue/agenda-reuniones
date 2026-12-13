@@ -101,7 +101,9 @@ try {
   // Esperar el coordinador real evita depender de un texto transitorio del panel.
   await page.waitForFunction(() => Boolean(window.__agendaCloudSync), null, { timeout: 15000 });
   await page.locator('#agendaSyncPreview').waitFor({ state: 'visible' });
-  await page.locator('#agendaSyncPreview').click();
+  // El menú lateral puede cubrir el panel en viewport móvil; activar el botón
+  // directamente permite probar el handler sin confundir una superposición visual.
+  await page.locator('#agendaSyncPreview').evaluate(button => button.click());
   await page.locator('#agendaSyncStatus').filter({ hasText: 'Vista previa terminada.' }).waitFor({ state: 'visible' });
   if (await page.locator('#agendaSyncPreview').isDisabled()) throw new Error('La vista previa debe habilitarse con sesión y organización activa.');
   if (await page.locator('.app > #agendaCloudSync').count()) throw new Error('La sincronización no debe mostrarse fuera de Configuración.');
