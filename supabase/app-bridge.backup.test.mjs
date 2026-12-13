@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 
 const source = await readFile(new URL('./app-bridge.js', import.meta.url), 'utf8');
-const context = vm.createContext({ Blob });
+const context = vm.createContext({ Blob, events: [], save() { return true; }, window: {}, console });
 vm.runInContext(source, context, { filename: 'app-bridge.js' });
 
 test('el respaldo compara el contenido binario real de los adjuntos', async () => {
