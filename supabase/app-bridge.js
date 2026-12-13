@@ -187,11 +187,27 @@ async function cloudWriteAndVerifyBackup(snapshot) {
         }
       }
     }
+    let organizerFilesMatch = Array.isArray(saved?.organizerFiles) &&
+      saved.organizerFiles.length === snapshot.organizerFiles.length &&
+      saved.organizerFiles.every((entry, index) => {
+        const original = snapshot.organizerFiles[index];
+        return String(entry.key) === String(original.key) &&
+          entry.value?.name === original.value?.name &&
+          entry.value?.type === original.value?.type &&
+          entry.value?.size === original.value?.size;
+      });
+    if (organizerFilesMatch) {
+      for (let index = 0; index < saved.organizerFiles.length; index += 1) {
+        if (!await cloudBlobBytesEqual(saved.organizerFiles[index].value, snapshot.organizerFiles[index].value)) {
+          organizerFilesMatch = false;
+          break;
+        }
+      }
+    }
     if (!saved || JSON.stringify(saved.events) !== JSON.stringify(snapshot.events) ||
         JSON.stringify(saved.elderFiles) !== JSON.stringify(snapshot.elderFiles) ||
         JSON.stringify(saved.organizerRows) !== JSON.stringify(snapshot.organizerRows) ||
-        !Array.isArray(saved.organizerFiles) || saved.organizerFiles.length !== snapshot.organizerFiles.length ||
-        !mediaBytesMatch) {
+        !organizerFilesMatch || !mediaBytesMatch) {
       throw new Error('La verificación del respaldo no coincide con los datos originales.');
     }
     return key;
