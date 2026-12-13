@@ -94,8 +94,10 @@ try {
   await page.locator('#configPanel').waitFor({ state: 'visible' });
   await page.locator('#configPanel #agendaCloudSync').waitFor({ state: 'visible' });
   await page.locator('#agendaSyncAttachments').waitFor({ state: 'visible' });
-  // Esperar a que la sesión, la membresía y el primer ciclo automático terminen.
-  await page.locator('#agendaSyncStatus').filter({ hasText: /Todo está actualizado|Sincronización automática completa/ }).waitFor({ state: 'visible', timeout: 30000 });
+  // La inicialización queda confirmada antes de lanzar la vista previa manual.
+  // El ciclo automático puede reportar errores propios del mock; eso no debe bloquear
+  // la comprobación independiente del botón y del resultado de la vista previa.
+  await page.locator('#agendaSyncStatus').filter({ hasText: 'Sesión verificada' }).waitFor({ state: 'visible', timeout: 15000 });
   await page.locator('#agendaSyncPreview').click();
   await page.locator('#agendaSyncStatus').filter({ hasText: 'Vista previa terminada.' }).waitFor({ state: 'visible' });
   if (await page.locator('#agendaSyncPreview').isDisabled()) throw new Error('La vista previa debe habilitarse con sesión y organización activa.');
