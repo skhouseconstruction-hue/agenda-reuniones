@@ -97,7 +97,10 @@ try {
   // La inicialización queda confirmada antes de lanzar la vista previa manual.
   // El ciclo automático puede reportar errores propios del mock; eso no debe bloquear
   // la comprobación independiente del botón y del resultado de la vista previa.
-  await page.locator('#agendaSyncStatus').filter({ hasText: 'Sesión verificada' }).waitFor({ state: 'visible', timeout: 15000 });
+  // La etiqueta de estado cambia inmediatamente cuando arranca el ciclo automático.
+  // Esperar el coordinador real evita depender de un texto transitorio del panel.
+  await page.waitForFunction(() => Boolean(window.__agendaCloudSync), null, { timeout: 15000 });
+  await page.locator('#agendaSyncPreview').waitFor({ state: 'visible' });
   await page.locator('#agendaSyncPreview').click();
   await page.locator('#agendaSyncStatus').filter({ hasText: 'Vista previa terminada.' }).waitFor({ state: 'visible' });
   if (await page.locator('#agendaSyncPreview').isDisabled()) throw new Error('La vista previa debe habilitarse con sesión y organización activa.');
