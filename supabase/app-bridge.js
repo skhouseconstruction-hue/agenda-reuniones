@@ -23,6 +23,60 @@ function cloudAsFile(blob, name, type, lastModified) {
     lastModified: Number.isFinite(Number(lastModified)) ? Number(lastModified) : 0
   });
 }
+function cloudOpenBackupDb() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open('mi_agenda_cloud_sync_backups_v1', 1);
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains('snapshots')) {
+        request.result.createObjectStore('snapshots');
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error('No se pudo abrir el almacenamiento de respaldos.'));
+  });
+}
+async function cloudReadAllMedia() {
+  const db = await cloudOpenNextVisitDb();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction('media', 'readonly');
+      const store = tx.objectStore('media');
+      const keys = store.getAllKeys();
+      const values = store.getAll();
+      tx.oncomplete = () => resolve((keys.result || []).map((key, index) => ({
+        key, value: values.result[index]
+      })));
+      tx.onerror = () => reject(tx.error || new Error('No se pudo respaldar Próxima visita.'));
+      tx.onabort = () => reject(tx.error || new Error('Se canceló el respaldo de Próxima visita.'));
+    });
+  } finally { db.close(); }
+}
+async function cloudWriteAndVerifyBackup(snapshot) {
+  const db = await cloudOpenBackupDb();
+  try {
+    const key = 'pre-sync-' + Date.now() + '-' + crypto.randomUUID();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction('snapshots', 'readwrite');
+      tx.objectStore('snapshots').put(snapshot, key);
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error || new Error('No se pudo guardar el respaldo.'));
+      tx.onabort = () => reject(tx.error || new Error('Se canceló el guardado del respaldo.'));
+    });
+    const saved = await new Promise((resolve, reject) => {
+      const tx = db.transaction('snapshots', 'readonly');
+      const request = tx.objectStore('snapshots').get(key);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error('No se pudo verificar el respaldo.'));
+    });
+    if (!saved || JSON.stringify(saved.events) !== JSON.stringify(snapshot.events) ||
+        saved.elderFiles.length !== snapshot.elderFiles.length ||
+        saved.nextVisitMedia.length !== snapshot.nextVisitMedia.length) {
+      throw new Error('La verificación del respaldo no coincide con los datos originales.');
+    }
+    return key;
+  } finally { db.close(); }
+}
+
 function cloudOpenNextVisitDb() {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open('mi_agenda_next_visit_media_v1', 1);
@@ -39,16 +93,26 @@ function cloudOpenNextVisitDb() {
   }
   window.agendaSyncBridge = Object.freeze({
     readEvents() { return events.map((event) => structuredClone(event)); },
-    backupEvents() {
-      const snapshot = JSON.stringify({ savedAt: new Date().toISOString(), events });
-      try {
-        localStorage.setItem(CLOUD_SYNC_BACKUP_KEY, snapshot);
-        if (localStorage.getItem(CLOUD_SYNC_BACKUP_KEY) !== snapshot) {
-          throw new Error('No se pudo verificar la copia de seguridad.');
+    async backupEvents() {
+      const eventSnapshot = events.map((event) => structuredClone(event));
+      const elderFiles = [];
+      for (const event of eventSnapshot) {
+        if (event.type === 'Reunión de ancianos') {
+          const files = await elderFilesGet(event.id);
+          elderFiles.push({ recordKey: String(event.id), files: structuredClone(files || []) });
         }
-        return CLOUD_SYNC_BACKUP_KEY;
+      }
+      const nextVisitMedia = await cloudReadAllMedia();
+      const snapshot = {
+        savedAt: new Date().toISOString(),
+        events: eventSnapshot,
+        elderFiles,
+        nextVisitMedia
+      };
+      try {
+        return await cloudWriteAndVerifyBackup(snapshot);
       } catch (error) {
-        throw new Error('No se pudo crear una copia de seguridad local; no se aplicaron cambios. ' + String(error?.message || error));
+        throw new Error('No se pudo crear y verificar el respaldo completo de Agenda y adjuntos; no se aplicaron cambios. ' + String(error?.message || error));
       }
     },
     replaceEvents(nextEvents) {
