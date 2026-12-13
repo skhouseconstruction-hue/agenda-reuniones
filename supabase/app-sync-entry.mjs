@@ -27,9 +27,9 @@ style.textContent = `
 document.head.append(style);
 const root = document.createElement('section');
 root.id = 'agendaCloudSync';
-root.innerHTML = '<h3>☁️ Sincronización de Agenda</h3><p>Primero revisa las diferencias. Las transferencias son manuales y solo agregan registros que no existen en el otro lado. Los conflictos bloquean ambas acciones.</p><button id="agendaSyncPreview" type="button">Revisar diferencias</button><div class="sync-actions"><button id="agendaSyncPublish" type="button" disabled>Subir registros nuevos</button><button id="agendaSyncApply" type="button" disabled>Descargar registros nuevos</button><button id="agendaSyncAttachments" type="button" disabled>Sincronizar adjuntos</button></div><div id="agendaSyncStatus" class="sync-status" role="status">Comprobando sesión…</div><div id="agendaSyncResults"></div>';
-const host = document.querySelector('.app') || document.querySelector('#appRedesignMain') || document.body;
-host.prepend(root);
+root.innerHTML = '<h3>☁️ Sincronizar Mi Agenda</h3><p>Primero revisa las diferencias. Las transferencias son manuales y solo agregan registros que no existen en el otro lado. Los conflictos bloquean ambas acciones.</p><button id="agendaSyncPreview" type="button">Revisar diferencias</button><div class="sync-actions"><button id="agendaSyncPublish" type="button" disabled>Subir registros nuevos</button><button id="agendaSyncApply" type="button" disabled>Descargar registros nuevos</button><button id="agendaSyncAttachments" type="button" disabled>Sincronizar adjuntos</button></div><div id="agendaSyncStatus" class="sync-status" role="status">Comprobando sesión…</div><div id="agendaSyncResults"></div>';
+const host = document.querySelector('#configPanel') || document.querySelector('.app') || document.querySelector('#appRedesignMain') || document.body;
+host.append(root);
 const status = root.querySelector('#agendaSyncStatus');
 const results = root.querySelector('#agendaSyncResults');
 const button = root.querySelector('#agendaSyncPreview');
