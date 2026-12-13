@@ -51,15 +51,24 @@ async function cloudReadAllMedia() {
     });
   } finally { db.close(); }
 }
+const CLOUD_BLOB_COMPARE_CHUNK_SIZE = 1024 * 1024;
 async function cloudBlobBytesEqual(left, right) {
   if (!(left instanceof Blob) || !(right instanceof Blob) ||
       left.size !== right.size || left.type !== right.type) return false;
-  const [leftBuffer, rightBuffer] = await Promise.all([left.arrayBuffer(), right.arrayBuffer()]);
-  const leftBytes = new Uint8Array(leftBuffer);
-  const rightBytes = new Uint8Array(rightBuffer);
-  if (leftBytes.length !== rightBytes.length) return false;
-  for (let index = 0; index < leftBytes.length; index += 1) {
-    if (leftBytes[index] !== rightBytes[index]) return false;
+  // Compare bounded slices instead of materializing two full-file ArrayBuffers.
+  // This keeps the extra working memory near 2 MiB even for 50 MiB attachments.
+  for (let offset = 0; offset < left.size; offset += CLOUD_BLOB_COMPARE_CHUNK_SIZE) {
+    const end = Math.min(offset + CLOUD_BLOB_COMPARE_CHUNK_SIZE, left.size);
+    const [leftBuffer, rightBuffer] = await Promise.all([
+      left.slice(offset, end).arrayBuffer(),
+      right.slice(offset, end).arrayBuffer()
+    ]);
+    const leftBytes = new Uint8Array(leftBuffer);
+    const rightBytes = new Uint8Array(rightBuffer);
+    if (leftBytes.length !== rightBytes.length) return false;
+    for (let index = 0; index < leftBytes.length; index += 1) {
+      if (leftBytes[index] !== rightBytes[index]) return false;
+    }
   }
   return true;
 }
