@@ -94,7 +94,8 @@ try {
   await page.locator('#configPanel').waitFor({ state: 'visible' });
   await page.locator('#configPanel #agendaCloudSync').waitFor({ state: 'visible' });
   await page.locator('#agendaSyncAttachments').waitFor({ state: 'visible' });
-  await page.locator('#agendaSyncStatus').filter({ hasText: 'La vista previa está lista' }).waitFor({ state: 'visible' });
+  await page.locator('#agendaSyncPreview').click();
+  await page.locator('#agendaSyncStatus').filter({ hasText: 'Vista previa terminada.' }).waitFor({ state: 'visible' });
   if (await page.locator('#agendaSyncPreview').isDisabled()) throw new Error('La vista previa debe habilitarse con sesión y organización activa.');
   if (await page.locator('.app > #agendaCloudSync').count()) throw new Error('La sincronización no debe mostrarse fuera de Configuración.');
   console.log('✓ Sincronización: acceso visible dentro de Configuración y habilitado solo tras validar sesión y membresía.');
