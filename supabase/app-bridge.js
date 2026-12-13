@@ -69,8 +69,8 @@ async function cloudWriteAndVerifyBackup(snapshot) {
       request.onerror = () => reject(request.error || new Error('No se pudo verificar el respaldo.'));
     });
     if (!saved || JSON.stringify(saved.events) !== JSON.stringify(snapshot.events) ||
-        saved.elderFiles.length !== snapshot.elderFiles.length ||
-        saved.nextVisitMedia.length !== snapshot.nextVisitMedia.length) {
+        JSON.stringify(saved.elderFiles) !== JSON.stringify(snapshot.elderFiles) ||
+        JSON.stringify(saved.nextVisitMedia.map((item) => item.key)) !== JSON.stringify(snapshot.nextVisitMedia.map((item) => item.key))) {
       throw new Error('La verificación del respaldo no coincide con los datos originales.');
     }
     return key;
