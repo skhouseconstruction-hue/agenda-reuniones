@@ -68,9 +68,21 @@ async function cloudWriteAndVerifyBackup(snapshot) {
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error || new Error('No se pudo verificar el respaldo.'));
     });
+    const mediaMatches = Array.isArray(saved?.nextVisitMedia) &&
+      saved.nextVisitMedia.length === snapshot.nextVisitMedia.length &&
+      saved.nextVisitMedia.every((entry, index) => {
+        const original = snapshot.nextVisitMedia[index];
+        if (entry.key !== original.key || !Array.isArray(entry.value) ||
+            !Array.isArray(original.value) || entry.value.length !== original.value.length) return false;
+        return entry.value.every((file, fileIndex) => {
+          const source = original.value[fileIndex];
+          return file?.name === source?.name && file?.type === source?.type &&
+            file?.size === source?.size && file?.blob?.size === source?.blob?.size &&
+            file?.blob?.type === source?.blob?.type;
+        });
+      });
     if (!saved || JSON.stringify(saved.events) !== JSON.stringify(snapshot.events) ||
-        JSON.stringify(saved.elderFiles) !== JSON.stringify(snapshot.elderFiles) ||
-        JSON.stringify(saved.nextVisitMedia.map((item) => item.key)) !== JSON.stringify(snapshot.nextVisitMedia.map((item) => item.key))) {
+        JSON.stringify(saved.elderFiles) !== JSON.stringify(snapshot.elderFiles) || !mediaMatches) {
       throw new Error('La verificación del respaldo no coincide con los datos originales.');
     }
     return key;
