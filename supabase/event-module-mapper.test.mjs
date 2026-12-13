@@ -79,3 +79,12 @@ test('rejects cloud records routed to the wrong shared module', () => {
     /must use the Próxima visita event type/
   );
 });
+
+test('does not report a false overwrite when JSON object property order differs', () => {
+  const existing = { id: 'v1', type: 'Próxima visita', nextVisit: { first: 1, second: 2 } };
+  const cloudEquivalent = { nextVisit: { second: 2, first: 1 }, type: 'Próxima visita', id: 'v1' };
+  assert.deepEqual(
+    appendModuleRecordsPreservingOrder([existing], 'next_visit', [cloudEquivalent]),
+    [existing]
+  );
+});
