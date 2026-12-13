@@ -45,8 +45,11 @@ let attachmentSync = null;
 function show(message) { status.textContent = message; }
 function localModules() {
   const events = window.agendaSyncBridge?.readEvents();
-  if (!Array.isArray(events)) throw new Error('No se pudo acceder de forma segura a los registros locales.');
-  return partitionAgendaEvents(events);
+  const organizerRows = window.agendaSyncBridge?.readOrganizerRows();
+  if (!Array.isArray(events) || !Array.isArray(organizerRows)) {
+    throw new Error('No se pudo acceder de forma segura a los registros locales.');
+  }
+  return { ...partitionAgendaEvents(events), mi_organizer: organizerRows };
 }
 async function initialize() {
   const { data, error } = await client.auth.getSession();
@@ -74,14 +77,32 @@ async function initialize() {
   attachmentSync = createAttachmentSync({ storage: attachmentStorage, bridge: window.agendaSyncBridge });
   window.__agendaCloudSync = createSafeModuleSync({
     adapter,
-    moduleKeys: ['agenda', 'next_visit'],
+    moduleKeys: ['agenda', 'next_visit', 'mi_organizer'],
     async readLocal(moduleKey) { return localModules()[moduleKey]; },
     async writeLocal(moduleKey, records) {
-      const currentEvents = window.agendaSyncBridge?.readEvents();
-      if (!Array.isArray(currentEvents)) {
-        throw new Error('No se pudo leer la agenda local antes de aplicar cambios.');
-      }
       await window.agendaSyncBridge.backupEvents();
+      if (moduleKey === 'mi_organizer') {
+        const currentRows = window.agendaSyncBridge?.readOrganizerRows();
+        if (!Array.isArray(currentRows)) throw new Error('No se pudieron leer los pendientes locales.');
+        const byId = new Map(currentRows.map((row) => [String(row.id), row]));
+        const incoming = new Map();
+        for (const row of records) {
+          if (!row || typeof row !== 'object' || !row.id) throw new Error('Hay un pendiente remoto sin identificador.');
+          const id = String(row.id);
+          if (incoming.has(id)) throw new Error('Hay identificadores duplicados en Mi Organizador: ' + id);
+          incoming.set(id, row);
+          const existing = byId.get(id);
+          if (existing && JSON.stringify(existing) !== JSON.stringify(row)) {
+            throw new Error('El pendiente local cambió y no se puede sobrescribir: ' + id);
+          }
+        }
+        for (const id of byId.keys()) if (!incoming.has(id)) throw new Error('La descarga intentaría quitar un pendiente local: ' + id);
+        const additions = records.filter((row) => !byId.has(String(row.id)));
+        window.agendaSyncBridge.replaceOrganizerRows([...currentRows, ...additions]);
+        return;
+      }
+      const currentEvents = window.agendaSyncBridge?.readEvents();
+      if (!Array.isArray(currentEvents)) throw new Error('No se pudo leer la agenda local antes de aplicar cambios.');
       const combined = appendModuleRecordsPreservingOrder(currentEvents, moduleKey, records);
       window.agendaSyncBridge.replaceEvents(combined);
     }
