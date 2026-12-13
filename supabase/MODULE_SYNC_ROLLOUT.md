@@ -1,6 +1,6 @@
 # Sincronización segura de Agenda y Próxima visita
 
-La integración está conectada a la aplicación mediante `supabase/app-sync-entry.mjs` y se mantiene optativa: no sincroniza en segundo plano ni modifica datos sin una acción confirmada del usuario.
+La integración está conectada mediante `supabase/app-sync-entry.mjs`. Con sesión y una sola organización activa, la sincronización automática se inicia al abrir la aplicación, al recuperar conexión, al volver a la pestaña y cada 30 segundos mientras la página permanece abierta. Los botones manuales siguen disponibles como respaldo.
 
 El acceso a la sincronización se muestra dentro de **Configuración** de Mi Agenda. Desde allí se revisan primero las diferencias y después se elige publicar registros nuevos, descargar registros nuevos o sincronizar adjuntos. El panel no aparece como una pantalla global ni ejecuta transferencias al abrir la aplicación.
 
@@ -21,7 +21,9 @@ El acceso a la sincronización se muestra dentro de **Configuración** de Mi Age
 - Antes de aplicar registros descargados, el bridge guarda y verifica un respaldo independiente en IndexedDB. Incluye los eventos, los adjuntos de Reunión de ancianos y los registros/Blobs de Próxima visita. Si no puede verificarlo, aborta la descarga.
 - Los archivos se transfieren a Storage privado, con metadata protegida por RLS, límite de 50 MB por archivo y carga sin sobrescritura. Los archivos locales se conservan.
 - La sincronización de adjuntos es aditiva: publica o descarga los archivos que faltan; no elimina los archivos locales.
-- No se activa sincronización automática, realtime, ni migraciones remotas al abrir la aplicación.
+- La sincronización automática publica solo registros locales faltantes y agrega solo registros remotos faltantes; los conflictos pausan el ciclo sin sobrescribir ni borrar información.
+- Se reintenta al recuperar conexión, al volver a la aplicación y mediante revisión periódica cada 30 segundos.
+- Los adjuntos se intentan sincronizar automáticamente después de verificar los registros. Si el bucket privado o la metadata no están instalados, los registros siguen sincronizándose y el estado informa que los adjuntos requieren atención.
 
 ## Mapeo de eventos
 
@@ -32,6 +34,10 @@ El acceso a la sincronización se muestra dentro de **Configuración** de Mi Age
 - Reunión de ancianos: adjuntos vinculados al evento.
 - Próxima visita: imágenes y videos vinculados al evento y a su slot, incluidos slots dinámicos.
 - Excluidos: biblioteca general de Reunión, Organizador y Literatura. Su alcance de privacidad y permisos necesita una decisión independiente.
+
+## Sincronización automática
+
+El motor está en `supabase/automatic-sync.mjs`. Evita ciclos simultáneos, no ejecuta transferencias sin conexión, pausa cuando detecta conflictos y conserva la política INSERT-only / append-only del sincronizador seguro. No implementa resolución automática de conflictos ni sincronización de eliminaciones.
 
 ## Validación pendiente
 
