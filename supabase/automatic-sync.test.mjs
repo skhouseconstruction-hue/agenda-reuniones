@@ -58,7 +58,7 @@ test('reports attachment setup errors without undoing record synchronization', a
   f.runner.stop();
 });
 
-test('does not run while offline and waits for an online event', async () => {
+test('does not run while offline and completes one safe cycle after an online event', async () => {
   const listeners = {};
   const calls = [];
   const target = {
@@ -69,8 +69,8 @@ test('does not run while offline and waits for an online event', async () => {
   const runner = createAutomaticSync({
     sync: {
       async preview() { calls.push('preview'); return { totals: { conflicts: 0, localOnly: 0, cloudOnly: 0 }, modules: [] }; },
-      async publishLocalOnly() { return { count: 0 }; },
-      async applyCloudOnly() { return { count: 0 }; }
+      async publishLocalOnly() { calls.push('publish'); return { count: 0 }; },
+      async applyCloudOnly() { calls.push('download'); return { count: 0 }; }
     },
     target, setTimer: () => 1, clearTimer() {}
   });
@@ -79,6 +79,9 @@ test('does not run while offline and waits for an online event', async () => {
   target.navigator.onLine = true;
   listeners.online();
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(calls.length, 1);
+  // One preview checks differences; the second verifies the completed cycle.
+  assert.equal(calls.filter(call => call === 'preview').length, 2);
+  assert.equal(calls.filter(call => call === 'publish').length, 0);
+  assert.equal(calls.filter(call => call === 'download').length, 0);
   runner.stop();
 });
