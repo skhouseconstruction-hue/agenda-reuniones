@@ -2,6 +2,8 @@
 
 La integración está conectada a la aplicación mediante `supabase/app-sync-entry.mjs` y se mantiene optativa: no sincroniza en segundo plano ni modifica datos sin una acción confirmada del usuario.
 
+El acceso a la sincronización se muestra dentro de **Configuración** de Mi Agenda. Desde allí se revisan primero las diferencias y después se elige publicar registros nuevos, descargar registros nuevos o sincronizar adjuntos. El panel no aparece como una pantalla global ni ejecuta transferencias al abrir la aplicación.
+
 ## Alcance actual
 
 - Registros de `agenda` y `next_visit` (Próxima visita).
