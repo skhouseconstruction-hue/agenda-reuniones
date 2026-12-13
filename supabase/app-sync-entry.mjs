@@ -43,6 +43,7 @@ const attachmentsButton = root.querySelector('#agendaSyncAttachments');
 let latestReport = null;
 let attachmentSync = null;
 let automaticSync = null;
+let manualPreviewRunning = false;
 
 function show(message) { status.textContent = message; }
 function localModules() {
@@ -110,11 +111,20 @@ async function initialize() {
     }
   });
   show('Sesión verificada · ' + organization.name + '\nActivando sincronización automática…');
-  automaticSync = createAutomaticSync({ sync: window.__agendaCloudSync, attachmentSync, intervalMs: 30000, onStatus: show });
+  automaticSync = createAutomaticSync({
+    sync: window.__agendaCloudSync,
+    attachmentSync,
+    intervalMs: 30000,
+    onStatus(message) {
+      // El ciclo de fondo no debe reemplazar el resultado de una acción manual en pantalla.
+      if (!manualPreviewRunning) show(message);
+    }
+  });
   automaticSync.start();
   window.addEventListener('pagehide', () => automaticSync?.stop(), { once: true });
 }
 button.addEventListener('click', async () => {
+  manualPreviewRunning = true;
   button.disabled = true;
   results.replaceChildren();
   show('Consultando diferencias…');
