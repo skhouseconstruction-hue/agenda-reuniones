@@ -6,7 +6,12 @@ function fixture() {
   const rows = new Map();
   const storage = {
     async get(key) { return rows.has(key) ? structuredClone(rows.get(key)) : null; },
-    async put(key, value) { rows.set(key, structuredClone(value)); }
+    async compareAndPut(key, expectedRevision, value) {
+      const current = rows.get(key);
+      if ((current?.revision || 0) !== expectedRevision) return false;
+      rows.set(key, structuredClone(value));
+      return true;
+    }
   };
   return { store: createSyncBaselineStore({ storage }), rows };
 }
@@ -34,7 +39,7 @@ test('refuses to advance without both remote and local read-back', async () => {
   assert.equal(rows.size, 0);
 });
 
-test('uses optimistic revision checks to prevent stale-device baseline overwrite', async () => {
+test('atomically rejects a stale revision', async () => {
   const { store } = fixture();
   await store.commitVerifiedSnapshot({
     organizationId: 'org', moduleKey: 'agenda', records: [{ id: 'a' }],
@@ -44,6 +49,17 @@ test('uses optimistic revision checks to prevent stale-device baseline overwrite
     organizationId: 'org', moduleKey: 'agenda', records: [{ id: 'b' }],
     expectedRevision: 0, verification: receipt
   }), /baseline changed/);
+});
+
+test('concurrent commits using the same revision cannot both win', async () => {
+  const { store } = fixture();
+  const results = await Promise.allSettled([
+    store.commitVerifiedSnapshot({ organizationId: 'org', moduleKey: 'agenda', records: [{ id: 'a' }], expectedRevision: 0, verification: receipt }),
+    store.commitVerifiedSnapshot({ organizationId: 'org', moduleKey: 'agenda', records: [{ id: 'b' }], expectedRevision: 0, verification: receipt })
+  ]);
+  assert.equal(results.filter((item) => item.status === 'fulfilled').length, 1);
+  assert.equal(results.filter((item) => item.status === 'rejected').length, 1);
+  assert.equal((await store.load('org', 'agenda')).revision, 1);
 });
 
 test('rejects duplicate ids and invalid baseline keys', async () => {
