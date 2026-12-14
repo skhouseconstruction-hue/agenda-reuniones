@@ -30,7 +30,10 @@ function indexRows(rows, label) {
 }
 
 function dataOf(row) {
-  return row && Object.prototype.hasOwnProperty.call(row, 'data') ? row.data : row;
+  if (row && Object.prototype.hasOwnProperty.call(row, 'data')) return row.data;
+  if (!row || typeof row !== 'object' || Array.isArray(row)) return row;
+  const { id: _identity, ...payload } = row;
+  return payload;
 }
 function sameData(left, right) {
   return canonicalJson(dataOf(left)) === canonicalJson(dataOf(right));
