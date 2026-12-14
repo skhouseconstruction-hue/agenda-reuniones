@@ -6,7 +6,7 @@ function makeClient({rows=[{id:'record-1',version:2}]}={}) {
  const client={from(table){return {
   insert(payload){calls.push({method:'insert',table,payload});return this;},
   update(payload){calls.push({method:'update',table,payload});return this;},
-  delete(){calls.push({method:'delete',table});return this;},
+  delete(){calls.push({method:'delete',table});return this;},\n  not(column,operator,value){calls.push({method:'not',table,column,operator,value});return this;},\n  is(column,value){calls.push({method:'is',table,column,value});return this;},
   select(columns){calls.push({method:'select',table,columns});return this;},
   eq(column,value){calls.push({method:'eq',table,column,value});return this;},
   single(){return Promise.resolve({data:rows[0]||null,error:null});},
@@ -30,10 +30,14 @@ test('stale update returns null rather than overwriting',async()=>{
  const {client}=makeClient({rows:[]}), a=createAgendaSyncAdapter({client,organizationId:'org-1'});
  assert.equal(await a.updateRecord('agenda','event-1',{title:'stale'},1),null);
 });
-test('removeRecord is version guarded and reports whether a row was deleted',async()=>{
- const {client,calls}=makeClient({rows:[]}), a=createAgendaSyncAdapter({client,organizationId:'org-1'});
- assert.equal(await a.removeRecord('agenda','event-1',7),false);
- assert.ok(calls.some(c=>c.method==='eq'&&c.column==='version'&&c.value===7));
+test('removeRecord writes a version-guarded tombstone instead of a physical delete',async()=>{
+ const {client,calls}=makeClient({rows:[{id:'record-1',version:3,deleted_at:'2026-12-14T00:00:00Z'}]}), a=createAgendaSyncAdapter({client,organizationId:'org-1'});
+ const result=await a.removeRecord('agenda','event-1',2);
+ assert.equal(result.version,3);
+ assert.ok(calls.some(c=>c.method==='update'&&c.payload.deleted_at));
+ assert.ok(calls.some(c=>c.method==='eq'&&c.column==='version'&&c.value===2));
+ assert.ok(calls.some(c=>c.method==='is'&&c.column==='deleted_at'&&c.value===null));
+ assert.ok(!calls.some(c=>c.method==='delete'));
  await assert.rejects(a.removeRecord('agenda','event-1',0),RangeError);
 });
 test('write methods reject invalid payloads and missing expected versions',async()=>{
