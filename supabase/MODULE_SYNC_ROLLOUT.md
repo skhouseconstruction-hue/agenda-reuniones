@@ -16,7 +16,7 @@ El acceso a la sincronización se muestra dentro de **Configuración** de Mi Age
 - La lectura se limita a 1,000 registros por módulo; si la consulta indica que hay más, se detiene para evitar una comparación incompleta.
 - La publicación de registros nuevos usa INSERT; no actualiza ni elimina registros existentes.
 - La descarga agrega únicamente registros que faltan y conserva el orden de los eventos locales.
-- Cualquier conflicto bloquea las transferencias de registros hasta que se revise manualmente.
+- Cualquier conflicto bloquea las transferencias de registros hasta que se revise manualmente.\n- La capa de base de datos incorpora tombstones (`deleted_at`) y el adaptador convierte `removeRecord` en una eliminación lógica protegida por versión; no ejecuta `DELETE` físico.\n- La consulta normal excluye tombstones y existe una consulta separada para recuperarlos. Esta capacidad de backend aún no está conectada al registro local de eliminaciones ni al ciclo automático, por lo que las eliminaciones sincronizadas no están habilitadas en la interfaz.
 - Cada transferencia requiere iniciar sesión, tener exactamente una organización activa, revisar diferencias y confirmar la acción.
 - Antes de aplicar registros descargados, el bridge guarda y verifica un respaldo independiente en IndexedDB. Incluye los eventos, los adjuntos de Reunión de ancianos y los registros/Blobs de Próxima visita. Si no puede verificarlo, aborta la descarga.
 - Los archivos se transfieren a Storage privado, con metadata protegida por RLS, límite de 50 MB por archivo y carga sin sobrescritura. Los archivos locales se conservan.
@@ -37,7 +37,7 @@ El acceso a la sincronización se muestra dentro de **Configuración** de Mi Age
 
 ## Sincronización automática
 
-El motor está en `supabase/automatic-sync.mjs`. Evita ciclos simultáneos, no ejecuta transferencias sin conexión, pausa cuando detecta conflictos y conserva la política INSERT-only / append-only del sincronizador seguro. No implementa resolución automática de conflictos ni sincronización de eliminaciones.
+El motor está en `supabase/automatic-sync.mjs`. Evita ciclos simultáneos, no ejecuta transferencias sin conexión, pausa cuando detecta conflictos y conserva la política INSERT-only / append-only del sincronizador seguro. No implementa resolución automática de conflictos ni aplica todavía los tombstones a los almacenes locales. Las eliminaciones siguen fuera del flujo de sincronización hasta implementar y probar el registro local de cambios y la reconciliación por dispositivo.
 
 ## Validación pendiente
 
