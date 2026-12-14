@@ -87,3 +87,12 @@ test('rejects duplicate or unidentified records', () => {
     baseline: [], local: [{}], cloud: []
   }), /valid id/);
 });
+
+test('blocks a new local record that collides with an existing cloud tombstone', () => {
+  const plan = planThreeWayReconciliation({
+    baseline: [], local: [{ id: 'a', title: 'Recreated locally' }], cloud: [],
+    tombstones: [{ record_key: 'a', version: 8, deleted_at: '2026-12-14T00:00:00Z' }]
+  });
+  assert.equal(plan.safeToApply, false);
+  assert.equal(plan.actions.conflicts[0].reason, 'local_new_record_cloud_deleted');
+});
