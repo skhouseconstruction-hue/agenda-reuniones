@@ -165,6 +165,8 @@ try {
   }
   console.log('✓ Agenda personal: crear, editar, guardar, eliminar y verificar almacenamiento temporal.');
 
+  // Restaurar el viewport móvil: en el viewport de tablet el botón del menú rediseñado está oculto.
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.locator('#appRedesignMenuToggle').click();
   await switcher.locator('[data-agenda-mode="main"]').click();
   await page.locator('#home').waitFor({ state: 'visible' });
