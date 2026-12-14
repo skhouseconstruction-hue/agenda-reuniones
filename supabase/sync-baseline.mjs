@@ -33,8 +33,9 @@ function validateRecords(records) {
 }
 
 export function createSyncBaselineStore({ storage }) {
-  if (!storage || typeof storage.get !== 'function' || typeof storage.put !== 'function') {
-    throw new TypeError('A baseline storage adapter with get and put is required.');
+  if (!storage || typeof storage.get !== 'function' ||
+      typeof storage.compareAndPut !== 'function') {
+    throw new TypeError('A baseline storage adapter with get and atomic compareAndPut is required.');
   }
   return Object.freeze({
     async load(organizationId, moduleKey) {
@@ -57,16 +58,14 @@ export function createSyncBaselineStore({ storage }) {
       if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0) {
         throw new RangeError('expectedRevision must be a non-negative safe integer.');
       }
-      const current = await storage.get(key);
-      const revision = current?.revision || 0;
-      if (revision !== expectedRevision) throw new Error('The synchronization baseline changed on this device; reload before committing.');
       const entry = {
         key, organizationId: text(organizationId, 'organizationId'),
         moduleKey: text(moduleKey, 'moduleKey'),
-        revision: revision + 1, verifiedAt: new Date().toISOString(),
+        revision: expectedRevision + 1, verifiedAt: new Date().toISOString(),
         records: clone(records)
       };
-      await storage.put(key, entry);
+      const committed = await storage.compareAndPut(key, expectedRevision, entry);
+      if (!committed) throw new Error('The synchronization baseline changed on this device; reload before committing.');
       const saved = await storage.get(key);
       if (!saved || saved.revision !== entry.revision ||
           JSON.stringify(saved.records) !== JSON.stringify(entry.records)) {
@@ -110,8 +109,26 @@ export function createIndexedDbSyncBaselineStorage({ indexedDB = globalThis.inde
       });
     } finally { db.close(); }
   }
+  function compareAndPut(key, expectedRevision, value) {
+    return open().then((db) => new Promise((resolve, reject) => {
+      const tx = db.transaction('baselines', 'readwrite');
+      const store = tx.objectStore('baselines');
+      let matched = false;
+      const request = store.get(key);
+      request.onsuccess = () => {
+        const revision = request.result?.revision || 0;
+        if (revision !== expectedRevision) return;
+        matched = true;
+        store.put(value, key);
+      };
+      request.onerror = () => reject(request.error || new Error('Could not read baseline revision.'));
+      tx.oncomplete = () => resolve(matched);
+      tx.onerror = () => reject(tx.error || new Error('Baseline compare-and-put failed.'));
+      tx.onabort = () => reject(tx.error || new Error('Baseline compare-and-put was aborted.'));
+    }).finally(() => db.close()));
+  }
   return Object.freeze({
     get(key) { return run('readonly', (store) => store.get(key)); },
-    put(key, value) { return run('readwrite', (store) => store.put(value, key)); }
+    compareAndPut
   });
 }
