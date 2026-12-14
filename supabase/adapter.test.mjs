@@ -6,7 +6,9 @@ function makeClient({rows=[{id:'record-1',version:2}]}={}) {
  const client={from(table){return {
   insert(payload){calls.push({method:'insert',table,payload});return this;},
   update(payload){calls.push({method:'update',table,payload});return this;},
-  delete(){calls.push({method:'delete',table});return this;},\n  not(column,operator,value){calls.push({method:'not',table,column,operator,value});return this;},\n  is(column,value){calls.push({method:'is',table,column,value});return this;},
+  delete(){calls.push({method:'delete',table});return this;},
+  not(column,operator,value){calls.push({method:'not',table,column,operator,value});return this;},
+  is(column,value){calls.push({method:'is',table,column,value});return this;},
   select(columns){calls.push({method:'select',table,columns});return this;},
   eq(column,value){calls.push({method:'eq',table,column,value});return this;},
   single(){return Promise.resolve({data:rows[0]||null,error:null});},
