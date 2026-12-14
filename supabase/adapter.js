@@ -16,32 +16,32 @@ export function createAgendaSyncAdapter({ client, organizationId }) {
     async pullModule(moduleKey, { since = null, limit = 500 } = {}) {
       const key = requireText(moduleKey,'moduleKey');
       if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new RangeError('limit must be between 1 and 1000.');
-      let q=client.from('app_records').select('id, organization_id, module_key, record_key, data, version, created_at, updated_at', { count: 'exact' }).eq('organization_id',orgId).eq('module_key',key).order('updated_at',{ascending:true}).limit(limit);
+      let q=client.from('app_records').select('id, organization_id, module_key, record_key, data, version, created_at, updated_at, deleted_at', { count: 'exact' }).eq('organization_id',orgId).eq('module_key',key).is('deleted_at', null).order('updated_at',{ascending:true}).limit(limit);
       if(since) q=q.gt('updated_at',since);
       const { data, error, count } = await q;
       if (error) throw error;
       if (Number.isInteger(count) && count > limit) throw new RangeError('El módulo contiene más de ' + limit + ' registros; la vista previa se detuvo para evitar una sincronización incompleta.');
       return data;
     },
-    async pullChanges({ afterId=0, limit=500 }={}) {
+    async pullTombstones(moduleKey, { limit = 500 } = {}) {\n      const key = requireText(moduleKey,'moduleKey');\n      if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new RangeError('limit must be between 1 and 1000.');\n      return unwrap(client.from('app_records').select('id, organization_id, module_key, record_key, version, updated_at, deleted_at').eq('organization_id',orgId).eq('module_key',key).not('deleted_at','is',null).order('updated_at',{ascending:true}).limit(limit));\n    },\n    async pullChanges({ afterId=0, limit=500 }={}) {
       if(!Number.isSafeInteger(afterId)||afterId<0) throw new RangeError('afterId must be a non-negative safe integer.');
       if(!Number.isInteger(limit)||limit<1||limit>1000) throw new RangeError('limit must be between 1 and 1000.');
       return unwrap(client.from('sync_changes').select('id, organization_id, module_key, record_key, operation, record_version, changed_at').eq('organization_id',orgId).gt('id',afterId).order('id',{ascending:true}).limit(limit));
     },
     async createRecord(moduleKey,recordKey,data) {
-      return unwrap(client.from('app_records').insert(recordPayload(moduleKey,recordKey,data)).select('id, organization_id, module_key, record_key, data, version, updated_at').single());
+      return unwrap(client.from('app_records').insert(recordPayload(moduleKey,recordKey,data)).select('id, organization_id, module_key, record_key, data, version, updated_at, deleted_at').single());
     },
     async updateRecord(moduleKey,recordKey,data,expectedVersion) {
       const p=recordPayload(moduleKey,recordKey,data), v=requireVersion(expectedVersion);
-      const rows=await unwrap(client.from('app_records').update({data:p.data}).eq('organization_id',orgId).eq('module_key',p.module_key).eq('record_key',p.record_key).eq('version',v).select('id, organization_id, module_key, record_key, data, version, updated_at'));
+      const rows=await unwrap(client.from('app_records').update({data:p.data}).eq('organization_id',orgId).eq('module_key',p.module_key).eq('record_key',p.record_key).eq('version',v).is('deleted_at', null).select('id, organization_id, module_key, record_key, data, version, updated_at, deleted_at'));
       if(!Array.isArray(rows)) throw new TypeError('Unexpected update response.');
       return rows[0]||null;
     },
     async removeRecord(moduleKey,recordKey,expectedVersion) {
       const v=requireVersion(expectedVersion);
-      const rows=await unwrap(client.from('app_records').delete().eq('organization_id',orgId).eq('module_key',requireText(moduleKey,'moduleKey')).eq('record_key',requireText(recordKey,'recordKey')).eq('version',v).select('id'));
-      if(!Array.isArray(rows)) throw new TypeError('Unexpected delete response.');
-      return rows.length>0;
+      const rows=await unwrap(client.from('app_records').update({deleted_at:new Date().toISOString()}).eq('organization_id',orgId).eq('module_key',requireText(moduleKey,'moduleKey')).eq('record_key',requireText(recordKey,'recordKey')).eq('version',v).is('deleted_at', null).select('id, version, deleted_at'));
+      if(!Array.isArray(rows)) throw new TypeError('Unexpected tombstone response.');
+      return rows[0] || null;
     },
     subscribeModule(moduleKey,onChange,channelName) {
       const key=requireText(moduleKey,'moduleKey');
