@@ -40,7 +40,7 @@ jobs:
       - name: Probar sincronización segura y separación de módulos
         run: node --test supabase/module-sync.test.mjs supabase/event-module-mapper.test.mjs
       - name: Probar reconciliación de tres vías y conflictos entre dispositivos
-        run: node --test supabase/reconciliation.test.mjs
+        run: node --test supabase/reconciliation.test.mjs supabase/three-way-sync.test.mjs
       - name: Probar referencia local persistente y confirmación verificada
         run: node --test supabase/sync-baseline.test.mjs
       - name: Probar sincronización automática segura
