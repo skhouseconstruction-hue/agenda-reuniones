@@ -162,10 +162,14 @@ export function createThreeWaySync({
         // Local callbacks are record-scoped to avoid replacing module arrays or
         // disturbing event order and module-specific storage structures.
         for (const action of actions.createLocal) {
-          await writeLocalRecord(moduleKey, action.id, action.data, { mode: 'create' });
+          const record = action.data && typeof action.data === 'object' && !Array.isArray(action.data)
+            ? { ...action.data, id: action.id } : { id: action.id, value: action.data };
+          await writeLocalRecord(moduleKey, action.id, record, { mode: 'create' });
         }
         for (const action of actions.updateLocal) {
-          await writeLocalRecord(moduleKey, action.id, action.data, { mode: 'update', expectedBaseline: action.expectedBaseline });
+          const record = action.data && typeof action.data === 'object' && !Array.isArray(action.data)
+            ? { ...action.data, id: action.id } : { id: action.id, value: action.data };
+          await writeLocalRecord(moduleKey, action.id, record, { mode: 'update', expectedBaseline: action.expectedBaseline });
         }
         for (const action of actions.deleteLocal) {
           await removeLocalRecord(moduleKey, action.id, { expectedBaseline: action.expectedBaseline });
