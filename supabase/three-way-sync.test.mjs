@@ -32,6 +32,7 @@ function setup({ baseline = [], local = [], cloud = [], tombstones = [], staleUp
     },
     async updateRecord(moduleKey, id, data, expectedVersion) {
       calls.push(['update', id, expectedVersion]);
+      if (staleUpdate) return null;
       const row = remote.find((item) => item.record_key === id);
       if (!row || row.version !== expectedVersion) return null;
       row.data = structuredClone(data); row.version++;
@@ -69,7 +70,7 @@ function setup({ baseline = [], local = [], cloud = [], tombstones = [], staleUp
 }
 
 test('requires explicit tombstone migration confirmation', () => {
-  assert.throws(() => setup({}).sync, /disabled/);
+  assert.throws(() => createThreeWaySync({ tombstonesEnabled: false }), /disabled/);
 });
 
 test('preview is read-only and plans a local edit for a version-guarded cloud update', async () => {
