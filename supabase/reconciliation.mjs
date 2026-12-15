@@ -80,6 +80,8 @@ export function planThreeWayReconciliation({ baseline, local, cloud, tombstones 
       else if (localExists && cloudExists) {
         if (sameData(l, r)) actions.unchanged.push(id);
         else actions.conflicts.push({ id, reason: 'same_id_different_new_records', local: l, cloud: r.data, version: r.version });
+      } else if (cloudDeleted && localExists) {
+        actions.conflicts.push({ id, reason: 'local_new_record_cloud_deleted', local: l, cloud: null, version: r.version });
       } else if (cloudDeleted) actions.unchanged.push(id);
       continue;
     }
