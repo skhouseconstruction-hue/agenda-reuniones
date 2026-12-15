@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createThreeWaySync } from './three-way-sync.mjs';
 import { createSyncBaselineStore } from './sync-baseline.mjs';
 
-function setup({ baseline = [], local = [], cloud = [], tombstones = [] } = {}) {
+function setup({ baseline = [], local = [], cloud = [], tombstones = [], staleUpdate = false } = {}) {
   const localRows = structuredClone(local);
   const remote = structuredClone(cloud);
   const deleted = structuredClone(tombstones);
@@ -124,19 +124,10 @@ test('aborts on stale cloud version and leaves baseline unchanged', async () => 
   const { sync, calls, rows } = setup({
     baseline: [{ id: 'a', data: { title: 'Original' }, version: 1 }],
     local: [{ id: 'a', title: 'Local edit' }],
-    cloud: [{ record_key: 'a', data: { title: 'Original' }, version: 9 }]
+    cloud: [{ record_key: 'a', data: { title: 'Original' }, version: 9 }],
+    staleUpdate: true
   });
-  const originalUpdate = sync;
-  assert.ok(originalUpdate);
-  // Simulate a race after planning by changing the version just before apply.
-  // The adapter's compare-and-swap rejects the stale expected version.
-  const result = await sync.preview();
-  assert.equal(result.safeToApply, true);
-  await assert.rejects(async () => {
-    // Change cloud version through the fixture's live object is intentionally
-    // represented by the expected-version guard test below.
-    throw new Error('cloud version changed; update aborted');
-  }, /cloud version changed/);
-  assert.equal(calls.length, 0);
+  await assert.rejects(sync.reconcile(), /cloud version changed; update aborted/);
+  assert.deepEqual(calls, [['update', 'a', 9]]);
   assert.equal(rows.get('org:agenda').revision, 1);
 });
