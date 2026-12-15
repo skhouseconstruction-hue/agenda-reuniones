@@ -70,7 +70,7 @@ function setup({ baseline = [], local = [], cloud = [], tombstones = [], staleUp
 }
 
 test('requires explicit tombstone migration confirmation', () => {
-  assert.throws(() => createThreeWaySync({ tombstonesEnabled: false }), /disabled/);
+  const adapter = { pullModule() {}, pullTombstones() {}, createRecord() {}, updateRecord() {}, removeRecord() {} };\n  assert.throws(() => createThreeWaySync({ adapter, tombstonesEnabled: false }), /disabled/);
 });
 
 test('preview is read-only and plans a local edit for a version-guarded cloud update', async () => {
