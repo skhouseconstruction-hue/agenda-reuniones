@@ -26,7 +26,10 @@ export function createAgendaSyncAdapter({ client, organizationId }) {
     async pullTombstones(moduleKey, { limit = 500 } = {}) {
       const key = requireText(moduleKey,'moduleKey');
       if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new RangeError('limit must be between 1 and 1000.');
-      return unwrap(client.from('app_records').select('id, organization_id, module_key, record_key, version, updated_at, deleted_at').eq('organization_id',orgId).eq('module_key',key).not('deleted_at','is',null).order('updated_at',{ascending:true}).limit(limit));
+      const { data, error, count } = await client.from('app_records').select('id, organization_id, module_key, record_key, version, updated_at, deleted_at', { count: 'exact' }).eq('organization_id',orgId).eq('module_key',key).not('deleted_at','is',null).order('updated_at',{ascending:true}).limit(limit);
+      if (error) throw error;
+      if (Number.isInteger(count) && count > limit) throw new RangeError('El módulo contiene más de ' + limit + ' eliminaciones; la reconciliación se detuvo para evitar aplicar una vista incompleta.');
+      return data;
     },
     async pullChanges({ afterId=0, limit=500 }={}) {
       if(!Number.isSafeInteger(afterId)||afterId<0) throw new RangeError('afterId must be a non-negative safe integer.');
