@@ -42,7 +42,7 @@ function normalizeCloud(records, moduleKey) {
     if (!row || !row.record_key || !Number.isSafeInteger(row.version) || row.version < 1) {
       throw new TypeError(moduleKey + ' contains an invalid cloud record or version.');
     }
-    return { ...row, record_key: String(row.record_key) };
+    return { ...row, record_key: String(row.record_key), data: dataOf(row.data) };
   });
 }
 function snapshot(local, cloud) {
@@ -52,7 +52,7 @@ function snapshot(local, cloud) {
   const records = [];
   for (const [id, row] of localById) {
     const remote = cloudById.get(id);
-    if (!remote || canonicalJson(dataOf(row)) !== canonicalJson(remote.data)) {
+    if (!remote || canonicalJson(dataOf(row)) !== canonicalJson(dataOf(remote.data))) {
       throw new Error('Local/cloud read-back mismatch for record ' + id + '.');
     }
     records.push({ id, data: dataOf(row), version: remote.version });
