@@ -69,3 +69,17 @@ test('pullModule rejects an over-limit result instead of silently truncating it'
  const adapter=createAgendaSyncAdapter({client,organizationId:'org-1'});
  await assert.rejects(adapter.pullModule('agenda',{limit:1000}),RangeError);
 });
+
+test('pullTombstones rejects a truncated deletion snapshot', async () => {
+ const {client}=makeClient();
+ const originalFrom=client.from.bind(client);
+ client.from=(table)=>{
+  const query=originalFrom(table);
+  query.order=()=>query;
+  query.limit=()=>query;
+  query.then=(resolve)=>resolve({data:[],error:null,count:1001});
+  return query;
+ };
+ const adapter=createAgendaSyncAdapter({client,organizationId:'org-1'});
+ await assert.rejects(adapter.pullTombstones('agenda',{limit:1000}),RangeError);
+});
