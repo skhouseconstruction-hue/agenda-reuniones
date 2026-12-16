@@ -42,7 +42,7 @@ try {
             async updateUser(){return {data:{user},error:null};},
             async signOut(){localStorage.removeItem('agenda-test-authenticated');return {error:null};}
           };
-          return {auth,from(){const q={select(){return q;},eq(){return q;},then(resolve){resolve({data:[{organization_id:'test-org',status:'active',organizations:{id:'test-org',name:'Agenda de prueba'}}],error:null});}};return q;}};
+          return {auth,storage:{from(){return {async upload(){return {data:{},error:null};},async download(){return {data:new Blob(['test']),error:null};},async remove(){return {data:[],error:null};}};}},channel(){return {on(){return this;},subscribe(){return this;}};},from(){const q={select(){return q;},eq(){return q;},is(){return q;},not(){return q;},order(){return q;},limit(){return q;},gt(){return q;},maybeSingle(){return Promise.resolve({data:null,error:null});},insert(){return q;},single(){return Promise.resolve({data:{},error:null});},then(resolve){resolve({data:[{organization_id:'11111111-1111-4111-8111-111111111111',status:'active',organizations:{id:'11111111-1111-4111-8111-111111111111',name:'Agenda de prueba'}}],error:null});}};return q;}};
         }`
       });
     }
@@ -81,7 +81,7 @@ try {
   await recoveryPage.close();
 
   const page = await context.newPage();
-  await page.addInitScript(() => localStorage.setItem('agenda-test-authenticated', 'yes'));
+  await page.addInitScript(() => { localStorage.setItem('agenda-test-authenticated', 'yes'); localStorage.setItem('miAgendaOrganizerRows_v1', '[]'); });
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error.message));
   await page.goto('http://127.0.0.1:4173/', { waitUntil: 'load' });
@@ -89,10 +89,55 @@ try {
   // Con sesión y membresía activa simuladas, el guard permite mostrar la aplicación.
   await page.locator('.app').waitFor({ state: 'visible' });
   await page.locator('#home').waitFor({ state: 'visible' });
+  // La sincronización se ofrece dentro de Configuración, no como panel global.
+  await page.evaluate(() => showConfiguration());
+  await page.locator('#configPanel').waitFor({ state: 'visible' });
+  await page.locator('#configPanel #agendaCloudSync').waitFor({ state: 'visible' });
+  await page.locator('#agendaSyncAttachments').waitFor({ state: 'visible' });
+  // La inicialización queda confirmada antes de lanzar la vista previa manual.
+  // El ciclo automático puede reportar errores propios del mock; eso no debe bloquear
+  // la comprobación independiente del botón y del resultado de la vista previa.
+  // La etiqueta de estado cambia inmediatamente cuando arranca el ciclo automático.
+  // Esperar el coordinador real evita depender de un texto transitorio del panel.
+  await page.waitForFunction(() => Boolean(window.__agendaCloudSync), null, { timeout: 15000 });
+  await page.locator('#agendaSyncPreview').waitFor({ state: 'visible' });
+  // El menú lateral puede cubrir el panel en viewport móvil; activar el botón
+  // directamente permite probar el handler sin confundir una superposición visual.
+  await page.locator('#agendaSyncPreview').evaluate(button => button.click());
+  await page.waitForFunction(() => {
+    const status = document.querySelector('#agendaSyncStatus')?.textContent || '';
+    return status.includes('Vista previa terminada.') ||
+      status.includes('No se pudo completar la vista previa:') ||
+      status.includes('No se pudo preparar la conexión:');
+  }, null, { timeout: 15000 });
+  const previewStatus = await page.locator('#agendaSyncStatus').textContent();
+  if (!previewStatus.includes('Vista previa terminada.')) {
+    throw new Error('La vista previa no terminó correctamente: ' + previewStatus);
+  }
+  if (await page.locator('#agendaSyncPreview').isDisabled()) throw new Error('La vista previa debe habilitarse con sesión y organización activa.');
+  if (await page.locator('.app > #agendaCloudSync').count()) throw new Error('La sincronización no debe mostrarse fuera de Configuración.');
+  console.log('✓ Sincronización: acceso visible dentro de Configuración y habilitado solo tras validar sesión y membresía.');
+  await page.evaluate(() => goHome());
+  await page.locator('#home').waitFor({ state: 'visible' });
   if (await page.locator('#agendaChooser').isVisible()) {
     throw new Error('El selector inicial no debería mostrarse en la entrada directa actual.');
   }
   console.log('✓ Inicio actual: entrada directa a Mi Agenda y pantalla Inicio visible.');
+
+  // Mi organizador: comprobar en viewport de tablet que eliminar no active Agregar fila.
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.evaluate(() => window.openMiOrganizer());
+  await page.locator('#miOrganizerPanel').waitFor({ state: 'visible' });
+  await page.locator('#miOrganizerAdd').click();
+  await page.locator('#moRows tr').waitFor({ state: 'visible' });
+  if (await page.locator('#moRows tr').count() !== 1) throw new Error('Agregar fila debe crear exactamente una fila.');
+  page.once('dialog', dialog => dialog.accept());
+  await page.locator('#moRows [data-delete]').click();
+  await page.waitForFunction(() => document.querySelectorAll('#moRows tr').length === 0);
+  if (await page.locator('#moRows tr').count() !== 0) throw new Error('Eliminar fila activó una inserción inesperada en Mi organizador.');
+  console.log('✓ Mi organizador en viewport tablet: agregar crea una fila y eliminar la deja en cero.');
+  await page.evaluate(() => goHome());
+  await page.locator('#home').waitFor({ state: 'visible' });
 
   // Cambiar al módulo Agenda personal desde el selector integrado del menú lateral.
   const switcher = page.locator('#appAgendaSwitcher');
@@ -120,6 +165,8 @@ try {
   }
   console.log('✓ Agenda personal: crear, editar, guardar, eliminar y verificar almacenamiento temporal.');
 
+  // Restaurar el viewport móvil: en el viewport de tablet el botón del menú rediseñado está oculto.
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.locator('#appRedesignMenuToggle').click();
   await switcher.locator('[data-agenda-mode="main"]').click();
   await page.locator('#home').waitFor({ state: 'visible' });
