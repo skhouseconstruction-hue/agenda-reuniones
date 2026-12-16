@@ -98,89 +98,107 @@ async function initialize() {
   const organization = active[0].organizations;
   const adapter = createAgendaSyncAdapter({ client, organizationId: active[0].organization_id });
   const attachmentStorage = createAttachmentStorage({ client, organizationId: active[0].organization_id });
-  // Experimental edit/delete synchronization is restricted to an explicitly
-  // named test organization and an explicit URL opt-in. It never activates
-  // for the normal production organization or in the background.
+  // Explicit opt-in, strictly scoped to one uniquely named test record.
+  // The three-way coordinator cannot see or mutate any other Mi Organizador row.
   const organizerThreeWayOptIn =
-    new URLSearchParams(window.location.search).get('miOrganizerSync') === 'test' &&
-    /\\b(prueba|test)\\b/i.test(String(organization.name || ''));
+    new URLSearchParams(window.location.search).get('miOrganizerSync') === 'test';
   if (organizerThreeWayOptIn) {
+    const testLabel = 'PRUEBA SINCRONIZACIÓN EDITAR-ELIMINAR';
+    const testIdStorageKey = 'miAgendaThreeWayTestRecordId_v1';
+    const organizerRows = window.agendaSyncBridge?.readOrganizerRows?.() || [];
+    const matches = organizerRows.filter((row) =>
+      String(row.task || row.title || row.name || '').trim().toUpperCase() === testLabel
+    );
+    let recordId = '';
+    try { recordId = localStorage.getItem(testIdStorageKey) || ''; } catch {}
+    if (matches.length === 1) {
+      recordId = String(matches[0].id);
+      try { localStorage.setItem(testIdStorageKey, recordId); } catch {}
+    }
     const experimental = document.createElement('section');
     experimental.id = 'miOrganizerThreeWayTest';
     experimental.style.cssText = 'margin:12px 0;padding:14px;border:1px dashed #9aaec4;border-radius:12px;background:#f8fafc';
-    experimental.innerHTML = '<h3 style="margin:0 0 7px">Prueba controlada · Ediciones y eliminaciones</h3><p style="margin:0 0 10px;font-size:13px;color:#526174">Solo para una organización cuyo nombre contiene “Prueba” o “Test”. No se ejecuta automáticamente.</p><button id="moThreeWayPreview" type="button">Revisar cambios</button> <button id="moThreeWayApply" type="button" disabled>Aplicar sincronización</button><div id="moThreeWayStatus" role="status" style="margin-top:9px;font-size:13px;white-space:pre-wrap">Verificando soporte de eliminaciones…</div>';
+    experimental.innerHTML = '<h3 style="margin:0 0 7px">Prueba controlada · un solo pendiente</h3><p style="margin:0 0 10px;font-size:13px;color:#526174">Esta prueba solo puede leer o modificar el pendiente llamado exactamente “' + testLabel + '”. Los demás registros quedan fuera.</p><button id="moThreeWayPreview" type="button">Revisar cambios</button> <button id="moThreeWayApply" type="button" disabled>Aplicar sincronización</button><div id="moThreeWayStatus" role="status" style="margin-top:9px;font-size:13px;white-space:pre-wrap"></div>';
     root.append(experimental);
     const previewButton = experimental.querySelector('#moThreeWayPreview');
     const applyButton = experimental.querySelector('#moThreeWayApply');
     const panelStatus = experimental.querySelector('#moThreeWayStatus');
-    let threeWay = null;
-    let latestThreeWay = null;
-    try {
-      // Read-only schema/permission probe. If the tombstone query is not
-      // available under this user's RLS permissions, the feature stays off.
-      await adapter.pullTombstones('mi_organizer', { limit: 1 });
-      threeWay = createMiOrganizerThreeWaySync({
-        adapter,
-        organizationId: active[0].organization_id,
-        bridge: window.agendaSyncBridge,
-        tombstonesEnabled: true
-      });
-      panelStatus.textContent = 'Soporte de eliminaciones verificado. Revisa primero las diferencias; todavía no se ha modificado ningún dato.';
-      previewButton.addEventListener('click', async () => {
-        previewButton.disabled = true;
-        applyButton.disabled = true;
-        panelStatus.textContent = 'Consultando el estado de este dispositivo y la nube…';
-        try {
-          latestThreeWay = await threeWay.preview();
-          const summary = latestThreeWay.modules.map((item) => {
+    if (matches.length > 1) {
+      previewButton.disabled = true;
+      panelStatus.textContent = 'Prueba detenida: hay más de un pendiente con el nombre exacto. No se modificó nada.';
+    } else if (!recordId) {
+      previewButton.disabled = true;
+      panelStatus.textContent = 'Primero crea en Mi Organizador un pendiente nuevo con este nombre exacto: ' + testLabel + '. Después vuelve a abrir esta pantalla.';
+    } else {
+      let threeWay = null;
+      let latestThreeWay = null;
+      try {
+        await adapter.pullTombstones('mi_organizer', { limit: 1 });
+        threeWay = createMiOrganizerThreeWaySync({
+          adapter,
+          organizationId: active[0].organization_id,
+          bridge: window.agendaSyncBridge,
+          recordId,
+          tombstonesEnabled: true
+        });
+        panelStatus.textContent = 'Registro de prueba identificado. Solo ese ID está dentro del alcance. Pulsa “Revisar cambios” para preparar la comparación; todavía no se modificó nada.';
+        previewButton.addEventListener('click', async () => {
+          previewButton.disabled = true;
+          applyButton.disabled = true;
+          panelStatus.textContent = 'Revisando únicamente el pendiente de prueba…';
+          try {
+            latestThreeWay = await threeWay.preview();
+            const item = latestThreeWay.modules[0];
             const counts = item.plan.counts;
-            return 'Mi Organizador: ' +
+            panelStatus.textContent =
+              'Pendiente de prueba: ' + recordId + '\\n' +
               counts.createCloud + ' subir · ' + counts.createLocal + ' descargar · ' +
               counts.updateCloud + ' actualizar nube · ' + counts.updateLocal + ' actualizar dispositivo · ' +
               counts.deleteCloud + ' eliminar en nube · ' + counts.deleteLocal + ' eliminar en dispositivo · ' +
-              counts.conflicts + ' conflicto(s)';
-          }).join('\\n');
-          panelStatus.textContent = summary + (latestThreeWay.safeToApply
-            ? '\\nSin conflictos. Puedes aplicar después de revisar el resumen.'
-            : '\\nHay conflictos. No se aplicará ningún cambio; deben revisarse manualmente.');
-          const actionableCount = Object.entries(latestThreeWay.counts)
-            .filter(([key]) => !['unchanged', 'conflicts'].includes(key))
-            .reduce((total, [, value]) => total + value, 0);
-          applyButton.disabled = !latestThreeWay.safeToApply || actionableCount === 0;
-        } catch (error) {
-          latestThreeWay = null;
-          panelStatus.textContent = 'Vista previa detenida: ' + String(error?.message || error);
-        } finally { previewButton.disabled = false; }
-      });
-      applyButton.addEventListener('click', async () => {
-        if (!latestThreeWay?.safeToApply || threeWay.busy) return;
-        const counts = latestThreeWay.counts;
-        const changes = Object.entries(counts).filter(([key, value]) =>
-          value && !['unchanged', 'conflicts'].includes(key));
-        if (!changes.length) return;
-        const detail = changes.map(([key, value]) => key + ': ' + value).join('\\n');
-        if (!window.confirm('Se aplicarán únicamente los cambios mostrados para Mi Organizador. Antes de modificar datos locales se verificará un respaldo completo.\\n\\n' + detail + '\\n\\n¿Continuar?')) return;
+              counts.conflicts + ' conflicto(s)' +
+              (latestThreeWay.safeToApply ? '\\nSin conflictos. Revisa el resumen antes de aplicar.' :
+                '\\nHay un conflicto. No se aplicará ningún cambio automáticamente.');
+            const actionable = Object.entries(latestThreeWay.counts)
+              .filter(([key]) => !['unchanged', 'conflicts'].includes(key))
+              .reduce((sum, [, value]) => sum + value, 0);
+            applyButton.disabled = !latestThreeWay.safeToApply || actionable === 0;
+          } catch (error) {
+            latestThreeWay = null;
+            panelStatus.textContent = 'Vista previa detenida: ' + String(error?.message || error);
+          } finally { previewButton.disabled = false; }
+        });
+        applyButton.addEventListener('click', async () => {
+          if (!latestThreeWay?.safeToApply || threeWay.busy) return;
+          const counts = latestThreeWay.counts;
+          const changes = Object.entries(counts).filter(([key, value]) =>
+            value && !['unchanged', 'conflicts'].includes(key));
+          if (!changes.length) return;
+          const detail = changes.map(([key, value]) => key + ': ' + value).join('\\n');
+          if (!window.confirm('Solo se aplicarán los cambios del pendiente de prueba ' + recordId +
+            '. Se verificará un respaldo antes de modificar datos locales.\\n\\n' + detail +
+            '\\n\\n¿Continuar?')) return;
+          previewButton.disabled = true;
+          applyButton.disabled = true;
+          panelStatus.textContent = 'Aplicando cambios únicamente al pendiente de prueba…';
+          try {
+            const result = await threeWay.reconcile();
+            panelStatus.textContent = 'Prueba sincronizada y verificada. ' +
+              result.modules.map((item) => item.records + ' registro de prueba; baseline ' + item.baselineRevision).join(' · ') +
+              '. Vuelve a revisar para confirmar que no quedan diferencias.';
+            latestThreeWay = null;
+          } catch (error) {
+            panelStatus.textContent = 'Sincronización detenida: ' + String(error?.message || error);
+            latestThreeWay = null;
+          } finally {
+            previewButton.disabled = false;
+            applyButton.disabled = true;
+          }
+        });
+      } catch (error) {
         previewButton.disabled = true;
         applyButton.disabled = true;
-        panelStatus.textContent = 'Aplicando cambios con control de versiones y verificación de respaldo…';
-        try {
-          const result = await threeWay.reconcile();
-          panelStatus.textContent = 'Sincronización completada y verificada. ' +
-            result.modules.map((item) => item.records + ' registro(s) comunes; baseline ' + item.baselineRevision).join(' · ') +
-            '. Ejecuta de nuevo la vista previa para confirmar que todo quedó actualizado.';
-          latestThreeWay = null;
-        } catch (error) {
-          panelStatus.textContent = 'Sincronización detenida sin resolver conflictos automáticamente: ' + String(error?.message || error);
-          latestThreeWay = null;
-        } finally {
-          previewButton.disabled = false;
-          applyButton.disabled = true;
-        }
-      });
-    } catch (error) {
-      previewButton.disabled = true;
-      applyButton.disabled = true;
-      panelStatus.textContent = 'Función deshabilitada: no se pudo verificar el soporte de eliminaciones o los permisos de esta organización. ' + String(error?.message || error);
+        panelStatus.textContent = 'Prueba deshabilitada: no se pudo verificar soporte de eliminaciones/permisos. ' + String(error?.message || error);
+      }
     }
   }
   attachmentSync = createAttachmentSync({ storage: attachmentStorage, bridge: window.agendaSyncBridge });
