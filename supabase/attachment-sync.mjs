@@ -80,7 +80,8 @@ export function createAttachmentSync({ storage, bridge }) {
         lastModified: Number.isFinite(Number(attachment.last_modified)) ? Number(attachment.last_modified) : 0
       });
       const downloadedId = await stableFileId(moduleKey, recordKey, attachment.attachment_key || 'default', 0, downloadedFile);
-      if (downloadedId !== attachment.file_id) {
+      // Older attachments may use pre-hash IDs; validate every new content-addressed ID.
+      if (String(attachment.file_id || '').startsWith('f_') && downloadedId !== attachment.file_id) {
         throw new Error('La verificación de integridad falló para el adjunto ' + (attachment.file_name || 'archivo') + '.');
       }
       await bridge.saveRemoteAttachment(moduleKey, recordKey, {
