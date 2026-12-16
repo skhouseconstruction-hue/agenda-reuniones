@@ -44,6 +44,28 @@ let latestReport = null;
 let attachmentSync = null;
 let automaticSync = null;
 let manualPreviewRunning = false;
+const ORGANIZER_EDIT_KEY = 'miAgendaOrganizerLastEditAt_v1';
+function markOrganizerEdited() {
+  try { localStorage.setItem(ORGANIZER_EDIT_KEY, String(Date.now())); } catch {}
+}
+function organizerReadyForSync() {
+  let lastEdit = 0;
+  try { lastEdit = Number(localStorage.getItem(ORGANIZER_EDIT_KEY) || 0); } catch {}
+  if (lastEdit && Date.now() - lastEdit < 20000) return false;
+  const rows = window.agendaSyncBridge?.readOrganizerRows?.();
+  if (!Array.isArray(rows)) return false;
+  // A newly added row must have a task before it can be published.
+  return rows.every((row) => String(row?.task || '').trim().length > 0);
+}
+document.addEventListener('input', (event) => {
+  if (event.target?.closest?.('#miOrganizerPanel')) markOrganizerEdited();
+}, true);
+document.addEventListener('change', (event) => {
+  if (event.target?.closest?.('#miOrganizerPanel')) markOrganizerEdited();
+}, true);
+document.addEventListener('click', (event) => {
+  if (event.target?.closest?.('#miOrganizerAdd, #miOrganizerPanel [data-delete], #miOrganizerPanel [data-remove-file]')) markOrganizerEdited();
+}, true);
 
 function show(message) { status.textContent = message; }
 function localModules() {
@@ -125,6 +147,7 @@ async function initialize() {
   automaticSync = createAutomaticSync({
     sync: window.__agendaCloudSync,
     attachmentSync,
+    canRun: organizerReadyForSync,
     intervalMs: 30000,
     onStatus(message) {
       // El ciclo de fondo no debe reemplazar el resultado de una acción manual en pantalla.
@@ -201,6 +224,7 @@ button.addEventListener('click', async () => {
 initialize().catch((error) => show('No se pudo preparar la conexión: ' + String(error?.message || error)));
 
 publishButton.addEventListener('click', async () => {
+  if (!organizerReadyForSync()) { show('Termina de completar los pendientes de Mi Organizador y espera 20 segundos antes de sincronizar.'); return; }
   if (!latestReport || !latestReport.safeToPublish || !latestReport.totals.localOnly) return;
   const count = latestReport.totals.localOnly;
   if (!window.confirm('Se subirán ' + count + ' registros nuevos de Agenda y Próxima visita. No se actualizarán ni eliminarán registros existentes. ¿Continuar?')) return;
@@ -228,6 +252,7 @@ publishButton.addEventListener('click', async () => {
   }
 });
 applyButton.addEventListener('click', async () => {
+  if (!organizerReadyForSync()) { show('Termina de completar los pendientes de Mi Organizador y espera 20 segundos antes de sincronizar.'); return; }
   if (!latestReport || latestReport.totals.conflicts || !latestReport.totals.cloudOnly) return;
   const count = latestReport.totals.cloudOnly;
   if (!window.confirm('Se agregarán ' + count + ' registros que solo existen en la nube. Antes de guardar se creará una copia de seguridad local. No se sobrescribirán ni eliminarán registros existentes. ¿Continuar?')) return;
