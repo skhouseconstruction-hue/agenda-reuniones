@@ -7,6 +7,7 @@ export function createAutomaticSync({
   sync,
   attachmentSync = null,
   onStatus = () => {},
+  canRun = () => true,
   intervalMs = 30000,
   target = globalThis,
   setTimer = (fn, ms) => target.setInterval(fn, ms),
@@ -28,6 +29,10 @@ export function createAutomaticSync({
 
   async function run() {
     if (stopped || running || target.navigator?.onLine === false) return lastResult;
+    if (typeof canRun === 'function' && !canRun()) {
+      onStatus('Sincronización en espera: termina de editar Mi Organizador y espera unos segundos.');
+      return lastResult;
+    }
     running = true;
     try {
       onStatus('Sincronización automática: revisando cambios…');
