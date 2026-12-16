@@ -58,7 +58,10 @@ export function createSafeModuleSync({ adapter, moduleKeys, readLocal, writeLoca
       const localOnly = [], cloudOnly = [], cloudUpdates = [], conflicts = [], identical = [];
       for (const [id, record] of local) {
         const remote = cloud.get(id);
-        if (!remote) localOnly.push({ id, data: record });
+        if (!remote) {
+          // Ignore empty organizer drafts; they are editable placeholders, not publishable records.
+          if (moduleKey !== 'mi_organizer' || String(record.task || '').trim()) localOnly.push({ id, data: record });
+        }
         else if (canonicalJson(record) === canonicalJson(remote.data)) identical.push(id);
         else if (moduleKey === 'mi_organizer') {
           const merged = { ...remote.data };
