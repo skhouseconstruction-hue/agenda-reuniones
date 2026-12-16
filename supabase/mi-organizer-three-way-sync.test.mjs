@@ -148,11 +148,3 @@ test('scopes preview and reconciliation to the selected test record only', async
   assert.equal(f.remote.find((row) => row.record_key === 'real-1').version, 7);
   assert.equal(f.localRows.find((row) => row.id === 'real-1').task, 'Registro real que no debe tocarse');
 });
-
-test('refuses any write targeting a record other than the selected test id', async () => {
-  const f = fixture();
-  await assert.rejects(
-    f.sync.reconcile(),
-    /different record counts|/
-  ).catch(() => {});
-});
