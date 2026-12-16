@@ -6,6 +6,7 @@ import { createAttachmentStorage } from './attachments.mjs';
 import { createAttachmentSync } from './attachment-sync.mjs';
 import { partitionAgendaEvents, appendModuleRecordsPreservingOrder } from './event-module-mapper.mjs';
 import { createAutomaticSync } from './automatic-sync.mjs';
+import { createMiOrganizerThreeWaySync } from './mi-organizer-three-way-sync.mjs';
 
 const client = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
@@ -97,6 +98,89 @@ async function initialize() {
   const organization = active[0].organizations;
   const adapter = createAgendaSyncAdapter({ client, organizationId: active[0].organization_id });
   const attachmentStorage = createAttachmentStorage({ client, organizationId: active[0].organization_id });
+  // Experimental edit/delete synchronization is restricted to an explicitly
+  // named test organization and an explicit URL opt-in. It never activates
+  // for the normal production organization or in the background.
+  const organizerThreeWayOptIn =
+    new URLSearchParams(window.location.search).get('miOrganizerSync') === 'test' &&
+    /\\b(prueba|test)\\b/i.test(String(organization.name || ''));
+  if (organizerThreeWayOptIn) {
+    const experimental = document.createElement('section');
+    experimental.id = 'miOrganizerThreeWayTest';
+    experimental.style.cssText = 'margin:12px 0;padding:14px;border:1px dashed #9aaec4;border-radius:12px;background:#f8fafc';
+    experimental.innerHTML = '<h3 style="margin:0 0 7px">Prueba controlada · Ediciones y eliminaciones</h3><p style="margin:0 0 10px;font-size:13px;color:#526174">Solo para una organización cuyo nombre contiene “Prueba” o “Test”. No se ejecuta automáticamente.</p><button id="moThreeWayPreview" type="button">Revisar cambios</button> <button id="moThreeWayApply" type="button" disabled>Aplicar sincronización</button><div id="moThreeWayStatus" role="status" style="margin-top:9px;font-size:13px;white-space:pre-wrap">Verificando soporte de eliminaciones…</div>';
+    root.append(experimental);
+    const previewButton = experimental.querySelector('#moThreeWayPreview');
+    const applyButton = experimental.querySelector('#moThreeWayApply');
+    const panelStatus = experimental.querySelector('#moThreeWayStatus');
+    let threeWay = null;
+    let latestThreeWay = null;
+    try {
+      // Read-only schema/permission probe. If the tombstone query is not
+      // available under this user's RLS permissions, the feature stays off.
+      await adapter.pullTombstones('mi_organizer', { limit: 1 });
+      threeWay = createMiOrganizerThreeWaySync({
+        adapter,
+        organizationId: active[0].organization_id,
+        bridge: window.agendaSyncBridge,
+        tombstonesEnabled: true
+      });
+      panelStatus.textContent = 'Soporte de eliminaciones verificado. Revisa primero las diferencias; todavía no se ha modificado ningún dato.';
+      previewButton.addEventListener('click', async () => {
+        previewButton.disabled = true;
+        applyButton.disabled = true;
+        panelStatus.textContent = 'Consultando el estado de este dispositivo y la nube…';
+        try {
+          latestThreeWay = await threeWay.preview();
+          const summary = latestThreeWay.modules.map((item) => {
+            const counts = item.plan.counts;
+            return 'Mi Organizador: ' +
+              counts.createCloud + ' subir · ' + counts.createLocal + ' descargar · ' +
+              counts.updateCloud + ' actualizar nube · ' + counts.updateLocal + ' actualizar dispositivo · ' +
+              counts.deleteCloud + ' eliminar en nube · ' + counts.deleteLocal + ' eliminar en dispositivo · ' +
+              counts.conflicts + ' conflicto(s)';
+          }).join('\\n');
+          panelStatus.textContent = summary + (latestThreeWay.safeToApply
+            ? '\\nSin conflictos. Puedes aplicar después de revisar el resumen.'
+            : '\\nHay conflictos. No se aplicará ningún cambio; deben revisarse manualmente.');
+          applyButton.disabled = !latestThreeWay.safeToApply ||
+            Object.values(latestThreeWay.counts).every((value) => value === 0);
+        } catch (error) {
+          latestThreeWay = null;
+          panelStatus.textContent = 'Vista previa detenida: ' + String(error?.message || error);
+        } finally { previewButton.disabled = false; }
+      });
+      applyButton.addEventListener('click', async () => {
+        if (!latestThreeWay?.safeToApply || threeWay.busy) return;
+        const counts = latestThreeWay.counts;
+        const changes = Object.entries(counts).filter(([key, value]) =>
+          value && !['unchanged', 'conflicts'].includes(key));
+        if (!changes.length) return;
+        const detail = changes.map(([key, value]) => key + ': ' + value).join('\\n');
+        if (!window.confirm('Se aplicarán únicamente los cambios mostrados para Mi Organizador. Antes de modificar datos locales se verificará un respaldo completo.\\n\\n' + detail + '\\n\\n¿Continuar?')) return;
+        previewButton.disabled = true;
+        applyButton.disabled = true;
+        panelStatus.textContent = 'Aplicando cambios con control de versiones y verificación de respaldo…';
+        try {
+          const result = await threeWay.reconcile();
+          panelStatus.textContent = 'Sincronización completada y verificada. ' +
+            result.modules.map((item) => item.records + ' registro(s) comunes; baseline ' + item.baselineRevision).join(' · ') +
+            '. Ejecuta de nuevo la vista previa para confirmar que todo quedó actualizado.';
+          latestThreeWay = null;
+        } catch (error) {
+          panelStatus.textContent = 'Sincronización detenida sin resolver conflictos automáticamente: ' + String(error?.message || error);
+          latestThreeWay = null;
+        } finally {
+          previewButton.disabled = false;
+          applyButton.disabled = true;
+        }
+      });
+    } catch (error) {
+      previewButton.disabled = true;
+      applyButton.disabled = true;
+      panelStatus.textContent = 'Función deshabilitada: no se pudo verificar el soporte de eliminaciones o los permisos de esta organización. ' + String(error?.message || error);
+    }
+  }
   attachmentSync = createAttachmentSync({ storage: attachmentStorage, bridge: window.agendaSyncBridge });
   const cleanup = await window.agendaSyncBridge.clearConfirmedOrganizerTests([
     'mo_1797147459103_2crkcf',
