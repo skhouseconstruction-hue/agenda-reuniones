@@ -128,13 +128,26 @@ async function initialize() {
           if (incoming.has(id)) throw new Error('Hay identificadores duplicados en Mi Organizador: ' + id);
           incoming.set(id, row);
           const existing = byId.get(id);
-          if (existing && JSON.stringify(existing) !== JSON.stringify(row)) {
-            throw new Error('El pendiente local cambió y no se puede sobrescribir: ' + id);
+          if (existing) {
+            const merged = { ...existing };
+            for (const field of new Set([...Object.keys(existing), ...Object.keys(row)])) {
+              const localValue = existing[field], cloudValue = row[field];
+              const localBlank = localValue === null || localValue === undefined ||
+                (typeof localValue === 'string' && !localValue.trim());
+              const cloudBlank = cloudValue === null || cloudValue === undefined ||
+                (typeof cloudValue === 'string' && !cloudValue.trim());
+              if (!localBlank && !cloudBlank && JSON.stringify(localValue) !== JSON.stringify(cloudValue)) {
+                throw new Error('El pendiente local y el remoto tienen valores distintos en "' + field + '": ' + id);
+              }
+              if (localBlank && !cloudBlank) merged[field] = cloudValue;
+            }
+            incoming.set(id, merged);
           }
         }
         for (const id of byId.keys()) if (!incoming.has(id)) throw new Error('La descarga intentaría quitar un pendiente local: ' + id);
-        const additions = records.filter((row) => !byId.has(String(row.id)));
-        window.agendaSyncBridge.replaceOrganizerRows([...currentRows, ...additions]);
+        const nextRows = currentRows.map((row) => incoming.get(String(row.id)) || row);
+        for (const row of records) if (!byId.has(String(row.id))) nextRows.push(row);
+        window.agendaSyncBridge.replaceOrganizerRows(nextRows);
         return;
       }
       const currentEvents = window.agendaSyncBridge?.readEvents();
