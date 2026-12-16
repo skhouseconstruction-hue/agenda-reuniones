@@ -55,17 +55,38 @@ export function createSafeModuleSync({ adapter, moduleKeys, readLocal, writeLoca
       ]);
       const local = indexRecords(localRecords, 'Local', moduleKey);
       const cloud = new Map((cloudRecords || []).map((row) => [String(row.record_key), row]));
-      const localOnly = [], cloudOnly = [], conflicts = [], identical = [];
+      const localOnly = [], cloudOnly = [], cloudUpdates = [], conflicts = [], identical = [];
       for (const [id, record] of local) {
         const remote = cloud.get(id);
         if (!remote) localOnly.push({ id, data: record });
         else if (canonicalJson(record) === canonicalJson(remote.data)) identical.push(id);
-        else conflicts.push({ id, local: record, cloud: remote.data, version: remote.version });
+        else if (moduleKey === 'mi_organizer') {
+          const merged = { ...remote.data };
+          let safe = true;
+          for (const field of new Set([...Object.keys(record), ...Object.keys(remote.data)])) {
+            const localValue = record[field];
+            const cloudValue = remote.data[field];
+            const localBlank = localValue === null || localValue === undefined ||
+              (typeof localValue === 'string' && !localValue.trim());
+            const cloudBlank = cloudValue === null || cloudValue === undefined ||
+              (typeof cloudValue === 'string' && !cloudValue.trim());
+            if (!localBlank && !cloudBlank && canonicalJson(localValue) !== canonicalJson(cloudValue)) {
+              safe = false;
+              break;
+            }
+            if (!cloudBlank) merged[field] = cloudValue;
+            else if (!localBlank) merged[field] = localValue;
+          }
+          if (safe) {
+            if (canonicalJson(record) === canonicalJson(merged)) identical.push(id);
+            else cloudUpdates.push({ id, data: merged, version: remote.version });
+          } else conflicts.push({ id, local: record, cloud: remote.data, version: remote.version });
+        } else conflicts.push({ id, local: record, cloud: remote.data, version: remote.version });
       }
       for (const [id, row] of cloud) {
         if (!local.has(id)) cloudOnly.push({ id, data: row.data, version: row.version });
       }
-      modules.push({ moduleKey, localOnly, cloudOnly, conflicts, identical });
+      modules.push({ moduleKey, localOnly, cloudOnly, cloudUpdates, conflicts, identical });
     }
     return {
       modules,
@@ -73,9 +94,10 @@ export function createSafeModuleSync({ adapter, moduleKeys, readLocal, writeLoca
       totals: modules.reduce((total, item) => ({
         localOnly: total.localOnly + item.localOnly.length,
         cloudOnly: total.cloudOnly + item.cloudOnly.length,
+        cloudUpdates: total.cloudUpdates + item.cloudUpdates.length,
         conflicts: total.conflicts + item.conflicts.length,
         identical: total.identical + item.identical.length
-      }), { localOnly: 0, cloudOnly: 0, conflicts: 0, identical: 0 })
+      }), { localOnly: 0, cloudOnly: 0, cloudUpdates: 0, conflicts: 0, identical: 0 })
     };
   }
 
@@ -104,13 +126,18 @@ export function createSafeModuleSync({ adapter, moduleKeys, readLocal, writeLoca
       const localRecords = await readLocal(item.moduleKey);
       const local = indexRecords(localRecords, 'Local', item.moduleKey);
       const next = localRecords.slice();
+      for (const update of (item.cloudUpdates || [])) {
+        const index = next.findIndex((row) => String(row.id) === update.id);
+        if (index >= 0) next[index] = update.data;
+        applied.push({ moduleKey: item.moduleKey, id: update.id, updated: true });
+      }
       for (const record of item.cloudOnly) {
         if (!local.has(record.id)) {
           next.push(record.data);
           applied.push({ moduleKey: item.moduleKey, id: record.id });
         }
       }
-      if (item.cloudOnly.length) await writeLocal(item.moduleKey, next);
+      if (item.cloudOnly.length || (item.cloudUpdates || []).length) await writeLocal(item.moduleKey, next);
     }
     return { applied, count: applied.length };
   }
