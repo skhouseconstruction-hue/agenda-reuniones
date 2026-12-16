@@ -45,7 +45,7 @@ export function createMiOrganizerThreeWaySync({
     adapter: scopedAdapter,
     moduleKeys: ['mi_organizer'],
     baselineStore,
-    organizationId,
+    organizationId: organizationId + ':mi_organizer_test:' + scopedId,
     readLocal: async (moduleKey) => (await local.readLocal(moduleKey)).filter((row) => String(row.id) === scopedId),
     writeLocalRecord: async (moduleKey, id, record, options) => {
       assertScoped(id);
