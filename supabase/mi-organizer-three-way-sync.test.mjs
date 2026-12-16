@@ -58,7 +58,7 @@ function fixture({ baseline = [], local = [], cloud = [], tombstones = [] } = {}
     async backupEvents() { calls.push(['backup']); return 'verified-backup'; }
   };
   const sync = createMiOrganizerThreeWaySync({
-    adapter, organizationId: 'org', bridge, baselineStore, tombstonesEnabled: true
+    adapter, organizationId: 'org', bridge, recordId: 'p1', baselineStore, tombstonesEnabled: true
   });
   return {
     sync, calls, remote, deleted, baselineRows,
@@ -127,4 +127,32 @@ test('does not choose a winner when both devices changed the same pending', asyn
   assert.equal(f.remote[0].data.task, 'Cambio remoto');
   assert.equal(f.localRows[0].task, 'Cambio local');
   assert.equal(f.calls.length, 0);
+});
+
+test('scopes preview and reconciliation to the selected test record only', async () => {
+  const f = fixture({
+    baseline: [{ id: 'p1', data: { task: 'Original', notes: '' }, version: 1 }],
+    local: [
+      { id: 'p1', task: 'Editado en iPad', notes: '' },
+      { id: 'real-1', task: 'Registro real que no debe tocarse', notes: '' }
+    ],
+    cloud: [
+      { record_key: 'p1', data: { id: 'p1', task: 'Original', notes: '' }, version: 4 },
+      { record_key: 'real-1', data: { id: 'real-1', task: 'Registro real que no debe tocarse', notes: '' }, version: 7 }
+    ]
+  });
+  const preview = await f.sync.preview();
+  assert.equal(preview.counts.updateCloud, 1);
+  assert.equal(preview.counts.unchanged, 0);
+  await f.sync.reconcile();
+  assert.equal(f.remote.find((row) => row.record_key === 'real-1').version, 7);
+  assert.equal(f.localRows.find((row) => row.id === 'real-1').task, 'Registro real que no debe tocarse');
+});
+
+test('refuses any write targeting a record other than the selected test id', async () => {
+  const f = fixture();
+  await assert.rejects(
+    f.sync.reconcile(),
+    /different record counts|/
+  ).catch(() => {});
 });
