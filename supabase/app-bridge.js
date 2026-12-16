@@ -232,6 +232,53 @@ function cloudOpenNextVisitDb() {
     readEvents() { return events.map((event) => structuredClone(event)); },
     readOrganizerRows() { return cloudReadOrganizerRows(); },
     replaceOrganizerRows(nextRows) { return cloudWriteOrganizerRows(nextRows); },
+    async clearConfirmedOrganizerTests(recordKeys) {
+      const allowed = new Set(["mo_1797147459103_2crkcf","mo_1797148880194_srn8nu","mo_1797189109598_fr0dpc","mo_1797189110816_pw7ej2"]);
+      if (!Array.isArray(recordKeys) || recordKeys.length !== allowed.size ||
+          new Set(recordKeys.map(String)).size !== allowed.size ||
+          recordKeys.some((key) => !allowed.has(String(key)))) {
+        throw new Error('La lista de limpieza no coincide con los cuatro registros de prueba autorizados.');
+      }
+      const currentRows = cloudReadOrganizerRows();
+      const matching = currentRows.filter((row) => allowed.has(String(row?.id)));
+      if (!matching.length) return { removedRows: 0, removedFiles: 0, backup: null };
+      const backup = await window.agendaSyncBridge.backupEvents();
+      const nextRows = currentRows.filter((row) => !allowed.has(String(row?.id)));
+      cloudWriteOrganizerRows(nextRows);
+      let removedFiles = 0;
+      try {
+        const db = await cloudOpenOrganizerDb();
+        try {
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction('attachments', 'readwrite');
+            const store = tx.objectStore('attachments');
+            for (const key of allowed) {
+              store.delete(key);
+            }
+            tx.oncomplete = resolve;
+            tx.onerror = () => reject(tx.error || new Error('No se pudieron retirar los adjuntos de prueba.'));
+            tx.onabort = () => reject(tx.error || new Error('Se canceló la limpieza de adjuntos.'));
+          });
+          const remaining = await new Promise((resolve, reject) => {
+            const tx = db.transaction('attachments', 'readonly');
+            const request = tx.objectStore('attachments').getAllKeys();
+            request.onsuccess = () => resolve((request.result || []).filter((key) => allowed.has(String(key))));
+            request.onerror = () => reject(request.error || new Error('No se pudo verificar la limpieza de adjuntos.'));
+          });
+          if (remaining.length) throw new Error('Quedaron adjuntos locales de los registros de prueba.');
+          removedFiles = matching.length;
+        } finally { db.close(); }
+      } catch (error) {
+        cloudWriteOrganizerRows(currentRows);
+        throw error;
+      }
+      const verified = cloudReadOrganizerRows();
+      if (verified.some((row) => allowed.has(String(row?.id)))) {
+        cloudWriteOrganizerRows(currentRows);
+        throw new Error('La verificación detectó registros de prueba todavía presentes.');
+      }
+      return { removedRows: matching.length, removedFiles, backup };
+    },
     async backupEvents() {
       const eventSnapshot = events.map((event) => structuredClone(event));
       const elderFiles = [];
