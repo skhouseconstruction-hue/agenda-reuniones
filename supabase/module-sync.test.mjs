@@ -4,7 +4,7 @@ import { createSafeModuleSync } from './module-sync.mjs';
 
 function fixture({ local = [], cloud = [] } = {}) {
   const calls = [];
-  const state = { agenda: structuredClone(local), next_visit: [] };
+  const state = { agenda: structuredClone(local), next_visit: [], mi_organizer: structuredClone(local) };
   const remote = cloud.map((row) => ({
     module_key: row.module_key || 'agenda',
     ...row
@@ -19,7 +19,7 @@ function fixture({ local = [], cloud = [] } = {}) {
     }
   };
   const sync = createSafeModuleSync({
-    adapter, moduleKeys: ['agenda', 'next_visit'],
+    adapter, moduleKeys: ['agenda', 'next_visit', 'mi_organizer'],
     async readLocal(moduleKey) { return state[moduleKey]; },
     async writeLocal(moduleKey, records) { state[moduleKey] = records; }
   });
@@ -89,4 +89,35 @@ test('treats JSON objects with different property order as identical', async () 
   assert.equal(report.totals.conflicts, 0);
   assert.equal(report.totals.localOnly, 0);
   assert.equal(report.totals.cloudOnly, 0);
+});
+
+test('fills blank Mi Organizador fields from cloud without overwriting local content', async () => {
+  const local = [{ id: 'mo-test', task: '', date: '', status: 'Inicio', notes: '' }];
+  const cloud = [{
+    module_key: 'mi_organizer', record_key: 'mo-test',
+    data: { id: 'mo-test', task: 'Pendiente completo', date: '2026-12-16', status: 'Inicio', notes: 'Nota completa' },
+    version: 2
+  }];
+  const f = fixture({ local, cloud });
+  const report = await f.sync.preview();
+  assert.equal(report.totals.conflicts, 0);
+  assert.equal(report.totals.cloudUpdates, 1);
+  const applied = await f.sync.applyCloudOnly();
+  assert.equal(applied.count, 1);
+  assert.equal(f.state.mi_organizer[0].task, 'Pendiente completo');
+  assert.equal(f.state.mi_organizer[0].date, '2026-12-16');
+  assert.equal(f.state.mi_organizer[0].notes, 'Nota completa');
+});
+
+test('keeps true Mi Organizador conflicts when both sides have different nonblank values', async () => {
+  const local = [{ id: 'mo-test', task: 'Título local', date: '', status: 'Inicio', notes: '' }];
+  const cloud = [{
+    module_key: 'mi_organizer', record_key: 'mo-test',
+    data: { id: 'mo-test', task: 'Título nube', date: '2026-12-16', status: 'Inicio', notes: '' },
+    version: 2
+  }];
+  const f = fixture({ local, cloud });
+  const report = await f.sync.preview();
+  assert.equal(report.totals.conflicts, 1);
+  assert.equal(report.totals.cloudUpdates, 0);
 });
