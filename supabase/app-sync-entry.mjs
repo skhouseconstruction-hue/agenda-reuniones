@@ -143,8 +143,10 @@ async function initialize() {
           panelStatus.textContent = summary + (latestThreeWay.safeToApply
             ? '\\nSin conflictos. Puedes aplicar después de revisar el resumen.'
             : '\\nHay conflictos. No se aplicará ningún cambio; deben revisarse manualmente.');
-          applyButton.disabled = !latestThreeWay.safeToApply ||
-            Object.values(latestThreeWay.counts).every((value) => value === 0);
+          const actionableCount = Object.entries(latestThreeWay.counts)
+            .filter(([key]) => !['unchanged', 'conflicts'].includes(key))
+            .reduce((total, [, value]) => total + value, 0);
+          applyButton.disabled = !latestThreeWay.safeToApply || actionableCount === 0;
         } catch (error) {
           latestThreeWay = null;
           panelStatus.textContent = 'Vista previa detenida: ' + String(error?.message || error);
