@@ -53,9 +53,7 @@ function organizerReadyForSync() {
   try { lastEdit = Number(localStorage.getItem(ORGANIZER_EDIT_KEY) || 0); } catch {}
   if (lastEdit && Date.now() - lastEdit < 20000) return false;
   const rows = window.agendaSyncBridge?.readOrganizerRows?.();
-  if (!Array.isArray(rows)) return false;
-  // A newly added row must have a task before it can be published.
-  return rows.every((row) => String(row?.task || '').trim().length > 0);
+  return Array.isArray(rows);
 }
 document.addEventListener('input', (event) => {
   if (event.target?.closest?.('#miOrganizerPanel')) markOrganizerEdited();
