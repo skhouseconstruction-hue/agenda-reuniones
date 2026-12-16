@@ -50,7 +50,7 @@ export function createAutomaticSync({
         const result = await sync.publishLocalOnly();
         uploaded = result.count;
       }
-      if (report.totals.cloudOnly > 0) {
+      if (report.totals.cloudOnly > 0 || report.totals.cloudUpdates > 0) {
         const result = await sync.applyCloudOnly();
         downloaded = result.count;
       }
@@ -64,7 +64,8 @@ export function createAutomaticSync({
           const ids = new Set([
             ...module.identical,
             ...module.localOnly.map((item) => item.id),
-            ...module.cloudOnly.map((item) => item.id)
+            ...module.cloudOnly.map((item) => item.id),
+            ...(module.cloudUpdates || []).map((item) => item.id)
           ]);
           for (const id of ids) {
             try {
