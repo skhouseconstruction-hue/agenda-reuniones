@@ -241,43 +241,46 @@ function cloudOpenNextVisitDb() {
       }
       const currentRows = cloudReadOrganizerRows();
       const matching = currentRows.filter((row) => allowed.has(String(row?.id)));
-      if (!matching.length) return { removedRows: 0, removedFiles: 0, backup: null };
-      const backup = await window.agendaSyncBridge.backupEvents();
-      const nextRows = currentRows.filter((row) => !allowed.has(String(row?.id)));
-      cloudWriteOrganizerRows(nextRows);
-      let removedFiles = 0;
+      const db = await cloudOpenOrganizerDb();
       try {
-        const db = await cloudOpenOrganizerDb();
+        const existingFileKeys = await new Promise((resolve, reject) => {
+          const tx = db.transaction('attachments', 'readonly');
+          const request = tx.objectStore('attachments').getAllKeys();
+          request.onsuccess = () => resolve((request.result || []).filter((key) => allowed.has(String(key))));
+          request.onerror = () => reject(request.error || new Error('No se pudieron revisar los adjuntos de prueba.'));
+        });
+        if (!matching.length && !existingFileKeys.length) {
+          return { removedRows: 0, removedFiles: 0, backup: null };
+        }
+        const backup = await window.agendaSyncBridge.backupEvents();
+        const nextRows = currentRows.filter((row) => !allowed.has(String(row?.id)));
+        cloudWriteOrganizerRows(nextRows);
         try {
           await new Promise((resolve, reject) => {
             const tx = db.transaction('attachments', 'readwrite');
             const store = tx.objectStore('attachments');
-            for (const key of allowed) {
-              store.delete(key);
-            }
+            for (const key of existingFileKeys) store.delete(key);
             tx.oncomplete = resolve;
             tx.onerror = () => reject(tx.error || new Error('No se pudieron retirar los adjuntos de prueba.'));
             tx.onabort = () => reject(tx.error || new Error('Se canceló la limpieza de adjuntos.'));
           });
-          const remaining = await new Promise((resolve, reject) => {
+          const verification = await new Promise((resolve, reject) => {
             const tx = db.transaction('attachments', 'readonly');
             const request = tx.objectStore('attachments').getAllKeys();
             request.onsuccess = () => resolve((request.result || []).filter((key) => allowed.has(String(key))));
             request.onerror = () => reject(request.error || new Error('No se pudo verificar la limpieza de adjuntos.'));
           });
-          if (remaining.length) throw new Error('Quedaron adjuntos locales de los registros de prueba.');
-          removedFiles = matching.length;
-        } finally { db.close(); }
-      } catch (error) {
-        cloudWriteOrganizerRows(currentRows);
-        throw error;
-      }
-      const verified = cloudReadOrganizerRows();
-      if (verified.some((row) => allowed.has(String(row?.id)))) {
-        cloudWriteOrganizerRows(currentRows);
-        throw new Error('La verificación detectó registros de prueba todavía presentes.');
-      }
-      return { removedRows: matching.length, removedFiles, backup };
+          if (verification.length) throw new Error('Quedaron adjuntos locales de los registros de prueba.');
+          const verifiedRows = cloudReadOrganizerRows();
+          if (verifiedRows.some((row) => allowed.has(String(row?.id)))) {
+            throw new Error('La verificación detectó registros de prueba todavía presentes.');
+          }
+          return { removedRows: matching.length, removedFiles: existingFileKeys.length, backup };
+        } catch (error) {
+          cloudWriteOrganizerRows(currentRows);
+          throw error;
+        }
+      } finally { db.close(); }
     },
     async backupEvents() {
       const eventSnapshot = events.map((event) => structuredClone(event));
