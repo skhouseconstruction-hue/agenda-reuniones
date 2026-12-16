@@ -49,6 +49,13 @@ export function createAttachmentSync({ storage, bridge }) {
       known.add(fileId);
       uploaded += 1;
     }
+    // Confirm that every local file has a matching remote metadata record.
+    const verified = await storage.list({ moduleKey, recordKey });
+    const verifiedIds = new Set(verified.map((item) => item.file_id));
+    for (const item of local) {
+      const expected = await stableFileId(moduleKey, recordKey, item.attachmentKey || 'default', item.index ?? 0, item.file);
+      if (!verifiedIds.has(expected)) throw new Error('No se pudo verificar en la nube el adjunto ' + (item.file.name || 'archivo') + '.');
+    }
     return { uploaded, total: local.length };
   }
 
@@ -68,6 +75,14 @@ export function createAttachmentSync({ storage, bridge }) {
     for (const attachment of remote) {
       if (known.has(attachment.file_id)) continue;
       const blob = await storage.download({ moduleKey, recordKey, attachment });
+      const downloadedFile = new File([blob], attachment.file_name || 'archivo', {
+        type: attachment.mime_type || blob.type || 'application/octet-stream',
+        lastModified: Number.isFinite(Number(attachment.last_modified)) ? Number(attachment.last_modified) : 0
+      });
+      const downloadedId = await stableFileId(moduleKey, recordKey, attachment.attachment_key || 'default', 0, downloadedFile);
+      if (downloadedId !== attachment.file_id) {
+        throw new Error('La verificación de integridad falló para el adjunto ' + (attachment.file_name || 'archivo') + '.');
+      }
       await bridge.saveRemoteAttachment(moduleKey, recordKey, {
         attachmentKey: attachment.attachment_key,
         fileId: attachment.file_id,
