@@ -179,13 +179,14 @@ button.addEventListener('click', async () => {
     const report = await window.__agendaCloudSync.preview();
     latestReport = report;
     publishButton.disabled = !report.safeToPublish || report.totals.localOnly === 0;
-    applyButton.disabled = report.totals.conflicts > 0 || report.totals.cloudOnly === 0;
+    applyButton.disabled = report.totals.conflicts > 0 || (report.totals.cloudOnly === 0 && report.totals.cloudUpdates === 0);
     let attachmentIssue = '';
     let attachmentReady = false;
-    const attachmentProbe = report.modules.find((module) => module.identical.length > 0);
+    const attachmentProbe = report.modules.find((module) => module.identical.length > 0 || (module.cloudUpdates || []).length > 0 || module.cloudOnly.length > 0);
     if (!report.totals.conflicts && attachmentSync && attachmentProbe) {
       try {
-        await attachmentSync.checkRecord(attachmentProbe.moduleKey, attachmentProbe.identical[0]);
+        const probeId = attachmentProbe.identical[0] || attachmentProbe.cloudUpdates?.[0]?.id || attachmentProbe.cloudOnly[0]?.id;
+        await attachmentSync.checkRecord(attachmentProbe.moduleKey, probeId);
         attachmentReady = true;
       } catch (error) {
         attachmentIssue = String(error?.message || error);
@@ -213,7 +214,7 @@ button.addEventListener('click', async () => {
       const detail = document.createElement('p');
       detail.textContent = module.moduleKey + ': ' +
         module.localOnly.length + ' locales · ' + module.cloudOnly.length +
-        ' en nube · ' + module.conflicts.length + ' conflictos';
+        ' en nube · ' + (module.cloudUpdates || []).length + ' por completar desde nube · ' + module.conflicts.length + ' conflictos';
       results.append(detail);
       for (const conflict of module.conflicts) {
         const line = document.createElement('p');
@@ -266,9 +267,9 @@ publishButton.addEventListener('click', async () => {
 });
 applyButton.addEventListener('click', async () => {
   if (!organizerReadyForSync()) { show('Termina de completar los pendientes de Mi Organizador y espera 20 segundos antes de sincronizar.'); return; }
-  if (!latestReport || latestReport.totals.conflicts || !latestReport.totals.cloudOnly) return;
-  const count = latestReport.totals.cloudOnly;
-  if (!window.confirm('Se agregarán ' + count + ' registros que solo existen en la nube. Antes de guardar se creará una copia de seguridad local. No se sobrescribirán ni eliminarán registros existentes. ¿Continuar?')) return;
+  if (!latestReport || latestReport.totals.conflicts || (!latestReport.totals.cloudOnly && !latestReport.totals.cloudUpdates)) return;
+  const count = latestReport.totals.cloudOnly + latestReport.totals.cloudUpdates;
+  if (!window.confirm('Se agregarán ' + latestReport.totals.cloudOnly + ' registros nuevos y se completarán ' + latestReport.totals.cloudUpdates + ' registros locales que tienen campos vacíos. Los campos locales que ya tienen contenido se conservarán. Antes se creará una copia de seguridad. ¿Continuar?')) return;
   publishButton.disabled = true;
   applyButton.disabled = true;
   attachmentsButton.disabled = true;
@@ -284,7 +285,7 @@ applyButton.addEventListener('click', async () => {
         attachmentCount += uploaded.uploaded + downloaded.downloaded;
       }
     }
-    show('Descarga terminada: ' + result.count + ' registros agregados; ' + attachmentCount + ' adjuntos transferidos. Actualizando vista previa…');
+    show('Sincronización de datos terminada: ' + result.count + ' registros agregados o completados; ' + attachmentCount + ' adjuntos transferidos. Actualizando vista previa…');
   } catch (error) {
     show('La descarga se detuvo: ' + String(error?.message || error) + '. Revisa la copia de seguridad y vuelve a consultar las diferencias.');
   } finally {
@@ -297,7 +298,7 @@ applyButton.addEventListener('click', async () => {
 attachmentsButton.addEventListener('click', async () => {
   if (!latestReport || !attachmentSync || latestReport.totals.conflicts) return;
   const records = latestReport.modules.flatMap((module) =>
-    module.identical.map((id) => ({ moduleKey: module.moduleKey, id })));
+    [...module.identical, ...(module.cloudUpdates || []).map((item) => item.id), ...module.cloudOnly.map((item) => item.id)].map((id) => ({ moduleKey: module.moduleKey, id })));
   if (!records.length) return;
   if (!window.confirm('Se revisarán los adjuntos de ' + records.length +
       ' registros que ya existen en ambos lados. Se agregarán archivos faltantes sin borrar archivos locales. ¿Continuar?')) return;
