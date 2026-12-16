@@ -78,6 +78,17 @@ async function initialize() {
   const adapter = createAgendaSyncAdapter({ client, organizationId: active[0].organization_id });
   const attachmentStorage = createAttachmentStorage({ client, organizationId: active[0].organization_id });
   attachmentSync = createAttachmentSync({ storage: attachmentStorage, bridge: window.agendaSyncBridge });
+  const cleanup = await window.agendaSyncBridge.clearConfirmedOrganizerTests([
+    'mo_1797147459103_2crkcf',
+    'mo_1797148880194_srn8nu',
+    'mo_1797189109598_fr0dpc',
+    'mo_1797189110816_pw7ej2'
+  ]);
+  if (cleanup.removedRows > 0) {
+    show('Respaldo local verificado: ' + cleanup.backup +
+      '\\nLimpieza de Mi Organizador: ' + cleanup.removedRows +
+      ' registros y adjuntos locales retirados. La sincronización se activará ahora.');
+  }
   window.__agendaCloudSync = createSafeModuleSync({
     adapter,
     moduleKeys: ['agenda', 'next_visit', 'mi_organizer'],
