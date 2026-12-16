@@ -17,12 +17,13 @@ export function createMiOrganizerThreeWaySync({
   organizationId,
   bridge,
   indexedDB = globalThis.indexedDB,
+  baselineStore: suppliedBaselineStore = null,
   tombstonesEnabled = false
 }) {
   if (!tombstonesEnabled) {
     throw new Error('Mi Organizador update/delete sync remains disabled until tombstone migration verification.');
   }
-  const baselineStore = createSyncBaselineStore({
+  const baselineStore = suppliedBaselineStore || createSyncBaselineStore({
     storage: createIndexedDbSyncBaselineStorage({ indexedDB })
   });
   const local = createLocalRecordAdapters({ bridge });
