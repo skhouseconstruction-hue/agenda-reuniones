@@ -185,7 +185,7 @@ test('merges concurrent notes edits and preserves both device and cloud text', a
   assert.equal(preview.counts.updateCloud, 1);
   assert.equal(preview.counts.updateLocal, 1);
   await f.sync.reconcile();
-  const expected = 'EDICIÓN DESDE ANDROID 01\\nEDICIÓN DESDE IPAD 02';
+  const expected = 'EDICIÓN DESDE ANDROID 01\nEDICIÓN DESDE IPAD 02';
   assert.equal(f.remote[0].data.notes, expected);
   assert.equal(f.localRows.find((row) => row.id === 'p1').notes, expected);
 });
