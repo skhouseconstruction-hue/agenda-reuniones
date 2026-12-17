@@ -118,10 +118,11 @@ async function initialize() {
     const experimental = document.createElement('section');
     experimental.id = 'miOrganizerThreeWayTest';
     experimental.style.cssText = 'margin:12px 0;padding:14px;border:1px dashed #9aaec4;border-radius:12px;background:#f8fafc';
-    experimental.innerHTML = '<h3 style="margin:0 0 7px">Prueba controlada · un solo pendiente</h3><p style="margin:0 0 10px;font-size:13px;color:#526174">Esta prueba solo puede leer o modificar el pendiente llamado exactamente “' + testLabel + '”. Los demás registros quedan fuera.</p><button id="moThreeWayPreview" type="button">Revisar cambios</button> <button id="moThreeWayApply" type="button" disabled>Aplicar sincronización</button><div id="moThreeWayStatus" role="status" style="margin-top:9px;font-size:13px;white-space:pre-wrap"></div>';
+    experimental.innerHTML = '<h3 style="margin:0 0 7px">Prueba controlada · un solo pendiente</h3><p style="margin:0 0 10px;font-size:13px;color:#526174">Esta prueba solo puede leer o modificar el pendiente llamado exactamente “' + testLabel + '”. Los demás registros quedan fuera.</p><button id="moThreeWayPreview" type="button">Revisar cambios</button> <button id="moThreeWayBaseline" type="button" hidden>Establecer referencia inicial</button> <button id="moThreeWayApply" type="button" disabled>Aplicar sincronización</button><div id="moThreeWayStatus" role="status" style="margin-top:9px;font-size:13px;white-space:pre-wrap"></div>';
     root.append(experimental);
     const previewButton = experimental.querySelector('#moThreeWayPreview');
     const applyButton = experimental.querySelector('#moThreeWayApply');
+    const baselineButton = experimental.querySelector('#moThreeWayBaseline');
     const panelStatus = experimental.querySelector('#moThreeWayStatus');
     const conflictDetails = document.createElement('div');
     conflictDetails.id = 'moThreeWayConflictDetails';
@@ -218,6 +219,8 @@ async function initialize() {
             latestThreeWay = await threeWay.preview();
             const item = latestThreeWay.modules[0];
             const counts = item.plan.counts;
+            baselineButton.hidden = item.baselineRevision !== 0;
+            applyButton.disabled = true;
             renderConflictDetails(item.plan.actions.conflicts || []);
             panelStatus.textContent =
               'Pendiente de prueba: ' + recordId + '\\n' +
@@ -230,11 +233,32 @@ async function initialize() {
             const actionable = Object.entries(latestThreeWay.counts)
               .filter(([key]) => !['unchanged', 'conflicts'].includes(key))
               .reduce((sum, [, value]) => sum + value, 0);
-            applyButton.disabled = !latestThreeWay.safeToApply || actionable === 0;
+            applyButton.disabled = item.baselineRevision === 0 || !latestThreeWay.safeToApply || actionable === 0;
           } catch (error) {
             latestThreeWay = null;
             panelStatus.textContent = 'Vista previa detenida: ' + String(error?.message || error);
           } finally { previewButton.disabled = false; }
+        });
+        baselineButton.addEventListener('click', async () => {
+          if (threeWay.busy || baselineButton.hidden) return;
+          baselineButton.disabled = true;
+          applyButton.disabled = true;
+          previewButton.disabled = true;
+          panelStatus.textContent = 'Verificando que Android y la nube tengan exactamente el mismo pendiente. No se modificarán registros.';
+          try {
+            const result = await threeWay.initializeBaseline();
+            panelStatus.textContent = 'Referencia inicial establecida y verificada. ' +
+              result.modules.map((item) => item.records + ' registro · referencia ' + item.baselineRevision).join(' · ') +
+              '. Ahora puedes volver a revisar cambios.';
+            baselineButton.hidden = true;
+            latestThreeWay = null;
+          } catch (error) {
+            panelStatus.textContent = 'No se estableció la referencia inicial: ' + String(error?.message || error) +
+              '. No se modificó ningún pendiente.';
+          } finally {
+            baselineButton.disabled = false;
+            previewButton.disabled = false;
+          }
         });
         applyButton.addEventListener('click', async () => {
           if (!latestThreeWay?.safeToApply || threeWay.busy) return;
