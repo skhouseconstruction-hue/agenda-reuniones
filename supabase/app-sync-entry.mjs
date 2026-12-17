@@ -123,6 +123,74 @@ async function initialize() {
     const previewButton = experimental.querySelector('#moThreeWayPreview');
     const applyButton = experimental.querySelector('#moThreeWayApply');
     const panelStatus = experimental.querySelector('#moThreeWayStatus');
+    const conflictDetails = document.createElement('div');
+    conflictDetails.id = 'moThreeWayConflictDetails';
+    conflictDetails.style.cssText = 'margin-top:10px;font-size:13px;line-height:1.45;overflow-wrap:anywhere';
+    experimental.append(conflictDetails);
+    const displayValue = (value) => {
+      if (value === undefined) return '(sin campo)';
+      if (value === null) return 'null';
+      if (typeof value === 'string') return value === '' ? '(vacío)' : value;
+      try { return JSON.stringify(value, null, 2); } catch { return String(value); }
+    };
+    const renderConflictDetails = (conflicts) => {
+      conflictDetails.replaceChildren();
+      if (!conflicts.length) return;
+      const heading = document.createElement('h4');
+      heading.textContent = 'Detalle de conflictos · solo este pendiente';
+      heading.style.cssText = 'margin:8px 0;color:#8a3b32';
+      conflictDetails.append(heading);
+      const reasonLabels = {
+        both_sides_changed: 'Android y nube cambiaron el pendiente desde la última sincronización.',
+        local_delete_cloud_edit: 'El pendiente se eliminó en Android, pero fue editado en la nube.',
+        local_edit_cloud_delete: 'El pendiente se editó en Android, pero fue eliminado en la nube.',
+        same_id_different_new_records: 'El mismo identificador tiene contenido distinto en ambos lados.',
+        local_new_record_cloud_deleted: 'El pendiente existe localmente, pero la nube registra su eliminación.'
+      };
+      for (const conflict of conflicts) {
+        const card = document.createElement('div');
+        card.style.cssText = 'margin:8px 0;padding:10px;border:1px solid #e2b8b2;border-radius:9px;background:#fff';
+        const title = document.createElement('strong');
+        title.textContent = 'Motivo: ' + (reasonLabels[conflict.reason] || conflict.reason || 'No especificado');
+        card.append(title);
+        const localData = conflict.local && typeof conflict.local === 'object' ? conflict.local : null;
+        const cloudData = conflict.cloud && typeof conflict.cloud === 'object' ? conflict.cloud : null;
+        const keys = [...new Set([
+          ...Object.keys(localData || {}),
+          ...Object.keys(cloudData || {})
+        ])].filter((key) => key !== 'id').sort();
+        const differing = keys.filter((key) =>
+          displayValue(localData?.[key]) !== displayValue(cloudData?.[key])
+        );
+        if (conflict.local === null || conflict.cloud === null) {
+          const existence = document.createElement('p');
+          existence.textContent = 'Android: ' + (conflict.local === null ? 'pendiente ausente/eliminado' : 'pendiente presente') +
+            ' · Nube: ' + (conflict.cloud === null ? 'pendiente ausente/eliminado' : 'pendiente presente');
+          card.append(existence);
+        }
+        if (differing.length) {
+          for (const field of differing) {
+            const block = document.createElement('div');
+            block.style.cssText = 'margin-top:8px;padding-top:7px;border-top:1px solid #eee';
+            const label = document.createElement('strong');
+            label.textContent = 'Campo: ' + field;
+            const localLine = document.createElement('pre');
+            localLine.style.cssText = 'white-space:pre-wrap;margin:4px 0';
+            localLine.textContent = 'Android: ' + displayValue(localData?.[field]);
+            const cloudLine = document.createElement('pre');
+            cloudLine.style.cssText = 'white-space:pre-wrap;margin:4px 0';
+            cloudLine.textContent = 'Nube: ' + displayValue(cloudData?.[field]);
+            block.append(label, localLine, cloudLine);
+            card.append(block);
+          }
+        } else if (conflict.local !== null && conflict.cloud !== null) {
+          const note = document.createElement('p');
+          note.textContent = 'No se detectaron campos distintos en la comparación visible. Revisa el motivo y los datos completos.';
+          card.append(note);
+        }
+        conflictDetails.append(card);
+      }
+    };
     if (matches.length > 1) {
       previewButton.disabled = true;
       panelStatus.textContent = 'Prueba detenida: hay más de un pendiente con el nombre exacto. No se modificó nada.';
@@ -150,6 +218,7 @@ async function initialize() {
             latestThreeWay = await threeWay.preview();
             const item = latestThreeWay.modules[0];
             const counts = item.plan.counts;
+            renderConflictDetails(item.plan.actions.conflicts || []);
             panelStatus.textContent =
               'Pendiente de prueba: ' + recordId + '\\n' +
               counts.createCloud + ' subir · ' + counts.createLocal + ' descargar · ' +
