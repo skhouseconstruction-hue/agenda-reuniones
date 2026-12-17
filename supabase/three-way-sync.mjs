@@ -108,6 +108,48 @@ export function createThreeWaySync({
     };
   }
 
+  async function initializeBaseline() {
+    if (busy) throw new Error('A three-way synchronization is already running.');
+    busy = true;
+    try {
+      const results = [];
+      for (const moduleKey of keys) {
+        const state = await readState(moduleKey);
+        if (state.baselineRevision !== 0 || state.baseline.length) {
+          throw new Error(moduleKey + ': ya existe una referencia inicial; no se reemplazará.');
+        }
+        if (state.tombstones.length) {
+          throw new Error(moduleKey + ': hay eliminaciones registradas en la nube; no se puede establecer una referencia inicial automáticamente.');
+        }
+        const records = snapshot(state.local, state.cloud);
+        const [localCheckRaw, cloudCheckRaw, tombstoneCheck] = await Promise.all([
+          readLocal(moduleKey),
+          adapter.pullModule(moduleKey, { limit: 1000 }),
+          adapter.pullTombstones(moduleKey, { limit: 1000 })
+        ]);
+        if ((tombstoneCheck || []).length) {
+          throw new Error(moduleKey + ': apareció una eliminación durante la verificación.');
+        }
+        const verifiedRecords = snapshot(
+          normalizeLocal(localCheckRaw, moduleKey),
+          normalizeCloud(cloudCheckRaw || [], moduleKey)
+        );
+        if (canonicalJson(records) !== canonicalJson(verifiedRecords)) {
+          throw new Error(moduleKey + ': los datos cambiaron durante la verificación; vuelve a revisar.');
+        }
+        const saved = await baselineStore.commitVerifiedSnapshot({
+          organizationId, moduleKey, records: verifiedRecords,
+          expectedRevision: 0,
+          verification: { verified: true, remoteReadBack: true, localReadBack: true }
+        });
+        results.push({ moduleKey, baselineRevision: saved.revision, records: saved.records.length });
+      }
+      return { initialized: true, modules: results };
+    } finally {
+      busy = false;
+    }
+  }
+
   async function preview() {
     const modules = [];
     for (const moduleKey of keys) {
@@ -202,5 +244,5 @@ export function createThreeWaySync({
     }
   }
 
-  return Object.freeze({ preview, reconcile, get busy() { return busy; } });
+  return Object.freeze({ preview, initializeBaseline, reconcile, get busy() { return busy; } });
 }
