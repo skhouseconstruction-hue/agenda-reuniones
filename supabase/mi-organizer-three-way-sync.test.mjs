@@ -171,3 +171,33 @@ test('refuses to establish an initial baseline when local and cloud differ', asy
   await assert.rejects(f.sync.initializeBaseline(), /read-back mismatch/);
   assert.equal(f.baselineRows.size, 0);
 });
+
+test('merges concurrent notes edits and preserves both device and cloud text', async () => {
+  const original = { task: 'PRUEBA SINCRONIZACIÓN EDITAR-ELIMINAR', notes: '', date: '2026-12-17', status: 'Inicio' };
+  const f = fixture({
+    baseline: [{ id: 'p1', data: original, version: 1 }],
+    local: [{ id: 'p1', ...original, notes: 'EDICIÓN DESDE IPAD 02' }],
+    cloud: [{ record_key: 'p1', data: { id: 'p1', ...original, notes: 'EDICIÓN DESDE ANDROID 01' }, version: 2 }]
+  });
+  const preview = await f.sync.preview();
+  assert.equal(preview.safeToApply, true);
+  assert.equal(preview.counts.conflicts, 0);
+  assert.equal(preview.counts.updateCloud, 1);
+  assert.equal(preview.counts.updateLocal, 1);
+  await f.sync.reconcile();
+  const expected = 'EDICIÓN DESDE ANDROID 01\\nEDICIÓN DESDE IPAD 02';
+  assert.equal(f.remote[0].data.notes, expected);
+  assert.equal(f.localRows.find((row) => row.id === 'p1').notes, expected);
+});
+
+test('does not auto-merge concurrent notes when another field also changed', async () => {
+  const original = { task: 'Original', notes: '', status: 'Inicio' };
+  const f = fixture({
+    baseline: [{ id: 'p1', data: original, version: 1 }],
+    local: [{ id: 'p1', ...original, notes: 'Nota iPad', status: 'En proceso' }],
+    cloud: [{ record_key: 'p1', data: { id: 'p1', ...original, notes: 'Nota Android' }, version: 2 }]
+  });
+  const preview = await f.sync.preview();
+  assert.equal(preview.safeToApply, false);
+  assert.equal(preview.counts.conflicts, 1);
+});
