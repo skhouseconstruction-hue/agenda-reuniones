@@ -20,8 +20,8 @@ function fixture({ baseline = [], local = [], cloud = [], tombstones = [] } = {}
     }
   });
   if (baseline.length) {
-    baselineRows.set('org:mi_organizer', {
-      key: 'org:mi_organizer', organizationId: 'org',
+    baselineRows.set('org:mi_organizer_test:p1:mi_organizer', {
+      key: 'org:mi_organizer_test:p1:mi_organizer', organizationId: 'org:mi_organizer_test:p1',
       moduleKey: 'mi_organizer', revision: 1, records: structuredClone(baseline)
     });
   }
@@ -147,4 +147,27 @@ test('scopes preview and reconciliation to the selected test record only', async
   await f.sync.reconcile();
   assert.equal(f.remote.find((row) => row.record_key === 'real-1').version, 7);
   assert.equal(f.localRows.find((row) => row.id === 'real-1').task, 'Registro real que no debe tocarse');
+});
+
+test('establishes an initial baseline only after identical local and cloud read-back', async () => {
+  const f = fixture({
+    local: [{ id: 'p1', task: 'PRUEBA SINCRONIZACIÓN EDITAR-ELIMINAR', notes: '' }],
+    cloud: [{ record_key: 'p1', data: { id: 'p1', task: 'PRUEBA SINCRONIZACIÓN EDITAR-ELIMINAR', notes: '' }, version: 1 }]
+  });
+  const result = await f.sync.initializeBaseline();
+  assert.equal(result.initialized, true);
+  assert.equal(result.modules[0].baselineRevision, 1);
+  const preview = await f.sync.preview();
+  assert.equal(preview.safeToApply, true);
+  assert.equal(preview.counts.unchanged, 1);
+  assert.equal(preview.counts.conflicts, 0);
+});
+
+test('refuses to establish an initial baseline when local and cloud differ', async () => {
+  const f = fixture({
+    local: [{ id: 'p1', task: 'Android', notes: '' }],
+    cloud: [{ record_key: 'p1', data: { id: 'p1', task: 'Nube', notes: '' }, version: 1 }]
+  });
+  await assert.rejects(f.sync.initializeBaseline(), /read-back mismatch/);
+  assert.equal(f.baselineRows.size, 0);
 });
