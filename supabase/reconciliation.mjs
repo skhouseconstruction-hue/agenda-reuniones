@@ -131,7 +131,7 @@ export function planThreeWayReconciliation({ baseline, local, cloud, tombstones 
       const merged = mergeConcurrentNotes(b, l, r);
       if (merged) {
         actions.updateCloud.push({ id, data: merged, expectedVersion: r.version, mergedConcurrentNotes: true });
-        actions.updateLocal.push({ id, data: merged, version: r.version, expectedBaseline: b, mergedConcurrentNotes: true });
+        actions.updateLocal.push({ id, data: merged, version: r.version, expectedBaseline: { data: dataOf(l) }, mergedConcurrentNotes: true });
         continue;
       }
     }
