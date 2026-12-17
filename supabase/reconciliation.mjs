@@ -3,7 +3,7 @@
  *
  * This module is deliberately pure: it never writes to local storage or the
  * cloud. Callers must persist the returned baseline only after every planned
- * operation has been verified. Conflicting edits are never auto-resolved.
+ * operation has been verified. Concurrent notes-only edits may be merged conservatively; all other conflicts remain blocked.
  */
 function canonicalJson(value) {
   if (Array.isArray(value)) return '[' + value.map(canonicalJson).join(',') + ']';
@@ -66,7 +66,7 @@ function mergeConcurrentNotes(base, local, cloud) {
     const normalized = value.trim();
     if (normalized && !entries.includes(normalized)) entries.push(normalized);
   }
-  return { ...baseData, notes: entries.join('\\n') };
+  return { ...baseData, notes: entries.join('\n') };
 }
 
 /**
