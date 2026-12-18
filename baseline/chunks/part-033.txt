@@ -1,0 +1,959 @@
+nput',precVideo:'nvPrecVideoInput',eldImage:'nvEldImageInput',eldVideo:'nvEldVideoInput'}[slot]}
+function slotToBox(slot){return {weekImage:'nvWeekImageBox',weekVideo:'nvWeekVideoBox',weekendImage:'nvWeekendImageBox',weekendVideo:'nvWeekendVideoBox',extraWeekImage:'nvExtraWeekImageBox',extraWeekVideo:'nvExtraWeekVideoBox',extraWeekendImage:'nvExtraWeekendImageBox',extraWeekendVideo:'nvExtraWeekendVideoBox',precImage:'nvPrecImageBox',precVideo:'nvPrecVideoBox',eldImage:'nvEldImageBox',eldVideo:'nvEldVideoBox'}[slot]}
+async function saveNextVisit(){
+const id=$('nextVisitEditId').value||String(Date.now())+'_'+Math.random().toString(36).slice(2,8);nvExtraSpeeches.forEach(x=>{x.speech=nvGet('nvExtraSpeech_'+x.id)});const n={weekSpeech:nvGet('nvWeekSpeech'),weekendSpeech:nvGet('nvWeekendSpeech'),extraSpeeches:nvExtraSpeeches.map(x=>({id:x.id,type:x.type,speech:x.speech})),extraWeek:nvExtraSpeeches[0]||{type:'',speech:''},extraWeekend:nvExtraSpeeches[1]||{type:'',speech:''},prec:{topic:nvGet('nvPrecTopic'),place:nvGet('nvPrecPlace'),date:nvGet('nvPrecDate'),time:nvGet('nvPrecTime')},eld:{topic:nvGet('nvEldTopic'),place:nvGet('nvEldPlace'),date:nvGet('nvEldDate'),time:nvGet('nvEldTime')},service:{},food:{}};['Wed','Thu','Fri','Sat','Sun'].forEach(k=>{n.service[k]={morning:nvGetServicePeriod(k,'morning'),afternoon:nvGetServicePeriod(k,'afternoon')};n.food[k]={name:nvGet('nvFood'+k+'Name'),place:nvGet('nvFood'+k+'Place'),time:nvGet('nvFood'+k+'Time')}});
+const previous=events.find(x=>String(x.id)===String(id));const e={id,type:'Próxima visita',date:nvGet('nvDate')||localDateISO(),time:nvGet('nvTime'),speaker:nvGet('nvSpeaker'),congregation:'',speech:'',place:'',assignment:'',extra:'',notes:'',reminderPreset:previous?.reminderPreset||'none',reminderAt:previous?.reminderAt||'',reminderSent:previous?.reminderSent||false,nextVisit:n};const idx=events.findIndex(x=>String(x.id)===String(id));if(idx>=0)events[idx]=e;else events.push(e);save();
+for(const slot of NV_MEDIA_SLOTS){
+  const input=$(slotToInput(slot));
+  if(input&&input.files&&input.files.length){
+    try{
+      let files=Array.from(input.files);
+      const existing=await nvGetMedia(id,slot).catch(()=>[]);
+      if(existing.length){
+        const seen=new Set(files.map(nvFileSignature));
+        const merged=existing.map(x=>x.blob).filter(Boolean);
+        merged.forEach(f=>{const sig=nvFileSignature(f);if(!seen.has(sig)){seen.add(sig);files.push(f)}});      }
+      await nvPutMedia(id,slot,files);
+    }catch(err){console.warn('No se pudieron guardar los archivos',err)}
+  }
+}
+for(const x of nvExtraSpeeches){
+  for(const kind of ['image','video']){
+    const input=$('nvExtra'+(kind==='image'?'Image':'Video')+'Input_'+x.id);
+    if(input&&input.files&&input.files.length){
+      try{
+        let files=Array.from(input.files);
+        const slot='extraSpeech_'+x.id+'_'+kind;
+        const existing=await nvGetMedia(id,slot).catch(()=>[]);
+        if(existing.length){
+          const seen=new Set(files.map(nvFileSignature));
+          existing.map(x=>x.blob).filter(Boolean).forEach(f=>{const sig=nvFileSignature(f);if(!seen.has(sig)){seen.add(sig);files.push(f)}});
+        }
+        await nvPutMedia(id,slot,files);
+      }catch(err){console.warn('No se pudo guardar el archivo adicional',err)}
+    }
+  }
+}
+showNextVisitAgenda(id);
+}
+
+async function ensureJsPDF(){
+  if(window.jspdf&&window.jspdf.jsPDF)return window.jspdf.jsPDF;
+  const old=document.querySelector('script[data-jspdf-fallback]');
+  if(old&&!window.jspdf){try{old.remove()}catch(e){}}
+  return await new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    script.src='https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js';
+    script.async=true;script.dataset.jspdfFallback='1';
+    const timer=setTimeout(()=>{try{script.remove()}catch(e){};reject(new Error('Tiempo agotado al cargar jsPDF.'))},12000);
+    script.onload=()=>{clearTimeout(timer);window.jspdf?.jsPDF?resolve(window.jspdf.jsPDF):reject(new Error('jsPDF no quedó disponible.'))};
+    script.onerror=()=>{clearTimeout(timer);try{script.remove()}catch(e){};reject(new Error('No se pudo cargar el generador de PDF.'))};
+    document.head.appendChild(script);
+  });
+}
+
+async function ensureHtml2Canvas(){
+  if(window.html2canvas)return window.html2canvas;
+  const old=document.querySelector('script[data-html2canvas-fallback]');
+  if(old&&!window.html2canvas){try{old.remove()}catch(e){}}
+  return await new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    script.src='https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+    script.async=true;script.dataset.html2canvasFallback='1';
+    const timer=setTimeout(()=>{try{script.remove()}catch(e){};reject(new Error('Tiempo agotado al cargar html2canvas.'))},12000);
+    script.onload=()=>{clearTimeout(timer);window.html2canvas?resolve(window.html2canvas):reject(new Error('html2canvas no quedó disponible.'))};
+    script.onerror=()=>{clearTimeout(timer);try{script.remove()}catch(e){};reject(new Error('No se pudo cargar el generador visual del PDF.'))};
+    document.head.appendChild(script);
+  });
+}
+
+let nvPdfDownloadBusy=false;
+async function downloadNextVisitPDF(options={}){
+  const shouldDownload=options.download!==false;
+  const silent=options.silent===true;
+  if(nvPdfDownloadBusy)return null;
+  nvPdfDownloadBusy=true;
+  const pdfBtn=$('nvPdfDownloadBtn');
+  const originalBtnText=pdfBtn?.textContent||'📄 DESCARGAR PDF';
+  if(pdfBtn){pdfBtn.disabled=true;pdfBtn.textContent='⏳ GENERANDO PDF...';}
+
+  const escPdf=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  let root=null,canvas=null;
+  try{
+    const JsPDF=await ensureJsPDF();
+    const html2canvas=await ensureHtml2Canvas();
+    if(!JsPDF||!html2canvas)throw new Error('No están disponibles los componentes del PDF.');
+
+    const val=id=>$(id)?.value||'';
+    const dayNames={Wed:'Miércoles',Thu:'Jueves',Fri:'Viernes',Sat:'Sábado',Sun:'Domingo'};
+    const date=val('nvDate'),time=val('nvTime'),speaker=val('nvSpeaker');
+    const week=val('nvWeekSpeech'),weekend=val('nvWeekendSpeech');
+    const extraSpeeches=Array.isArray(nvExtraSpeeches)?nvExtraSpeeches:[];
+    extraSpeeches.forEach(x=>{if(x)x.speech=val('nvExtraSpeech_'+x.id)||x.speech||''});
+    const eventId=val('nextVisitEditId')||'';
+    const mediaBySlot={};
+
+    function inputForSlot(slot){
+      const map={
+        weekImage:'nvWeekImageInput',weekVideo:'nvWeekVideoInput',
+        weekendImage:'nvWeekendImageInput',weekendVideo:'nvWeekendVideoInput',
+        precImage:'nvPrecImageInput',precVideo:'nvPrecVideoInput',
+        eldImage:'nvEldImageInput',eldVideo:'nvEldVideoInput'
+      };
+      if(map[slot])return $(map[slot]);
+      const m=String(slot).match(/^extraSpeech_(.+)_(image|video)$/);
+      if(m)return $('nvExtra'+(m[2]==='image'?'Image':'Video')+'Input_'+m[1]);
+      return null;
+    }
+
+    async function getSlotMedia(slot){
+      if(Object.prototype.hasOwnProperty.call(mediaBySlot,slot))return mediaBySlot[slot];
+      let saved=[];
+      if(eventId){try{saved=await nvGetMedia(eventId,slot)||[]}catch(e){saved=[]}}
+      const input=inputForSlot(slot);
+      const current=input?.files?Array.from(input.files).map(f=>({blob:f,type:f.type,name:f.name,size:f.size,lastModified:f.lastModified||0})):[];
+      const all=[...saved,...current].filter(x=>x&&x.blob);
+      const seen=new Set();
+      mediaBySlot[slot]=all.filter(item=>{
+        const size=item.size||item.blob?.size||0;
+        const key=[item.name||'',item.type||item.blob?.type||'',size].join('|');
+        if(seen.has(key))return false;
+        seen.add(key);return true;
+      });
+      return mediaBySlot[slot];
+    }
+
+    async function blobImageToDataURL(blob,maxW=520,maxH=360){
+      if(!blob)return '';
+      const url=URL.createObjectURL(blob);
+      try{
+        const img=new Image();img.decoding='async';img.src=url;
+        await new Promise((resolve,reject)=>{
+          let done=false;const finish=(ok)=>{if(done)return;done=true;ok?resolve():reject(new Error('No se pudo leer una imagen adjunta.'))};
+          img.onload=()=>finish(true);img.onerror=()=>finish(false);setTimeout(()=>finish(false),5000);
+        });
+        const iw=Math.max(1,img.naturalWidth||img.width||1),ih=Math.max(1,img.naturalHeight||img.height||1);
+        const ratio=Math.min(1,maxW/iw,maxH/ih);
+        const w=Math.max(1,Math.round(iw*ratio)),h=Math.max(1,Math.round(ih*ratio));
+        const c=document.createElement('canvas');c.width=w;c.height=h;
+        const ctx=c.getContext('2d',{alpha:false});ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);ctx.drawImage(img,0,0,w,h);
+        const data=c.toDataURL('image/jpeg',.82);
+        img.src='';c.width=1;c.height=1;
+        return data;
+      }finally{URL.revokeObjectURL(url)}
+    }
+
+    async function mediaImgHTML(item){
+      try{
+        const data=await blobImageToDataURL(item?.blob);
+        return data?'<div class="pdf-media-item"><img src="'+data+'" alt="Imagen adjunta"></div>':'';
+      }catch(e){
+        console.warn('Imagen omitida en PDF:',e);
+        return '<div class="pdf-media-item pdf-video-fallback">🖼️ Imagen adjunta</div>';
+      }
+    }
+
+    async function videoThumbHTML(item){
+      if(!item?.blob)return '';
+      const url=URL.createObjectURL(item.blob);
+      const video=document.createElement('video');
+      try{
+        video.src=url;video.muted=true;video.playsInline=true;video.preload='metadata';
+        await new Promise(resolve=>{
+          let done=false;const finish=()=>{if(done)return;done=true;resolve()};
+          video.onloadeddata=()=>{try{video.currentTime=Math.min(.12,Math.max(0,(video.duration||0)-.01))}catch(e){finish()}};
+          video.onseeked=finish;video.onerror=finish;setTimeout(finish,1600);
+        });
+        if(video.videoWidth&&video.videoHeight){
+          const w=320,h=Math.max(180,Math.round(w*video.videoHeight/video.videoWidth));
+          const c=document.createElement('canvas');c.width=w;c.height=h;
+          const ctx=c.getContext('2d',{alpha:false});ctx.fillStyle='#111';ctx.fillRect(0,0,w,h);ctx.drawImage(video,0,0,w,h);
+          const data=c.toDataURL('image/jpeg',.78);c.width=1;c.height=1;
+          return '<div class="pdf-media-item pdf-video-thumb"><img src="'+data+'" alt="Vista previa del video"><div>🎥 '+escPdf(item.name||'Video adjunto')+'</div></div>';
+        }
+        return '<div class="pdf-media-item pdf-video-fallback">🎥 '+escPdf(item.name||'Video adjunto')+'</div>';
+      }catch(e){
+        return '<div class="pdf-media-item pdf-video-fallback">🎥 '+escPdf(item.name||'Video adjunto')+'</div>';
+      }finally{
+        try{video.pause();video.removeAttribute('src');video.load()}catch(e){}
+        URL.revokeObjectURL(url);
+      }
+    }
+
+    async function mediaBlock(slots){
+      let out='';
+      for(const slot of slots){
+        for(const item of await getSlotMedia(slot)){
+          const type=String(item.type||item.blob?.type||'');
+          if(type.startsWith('image/'))out+=await mediaImgHTML(item);
+          else if(type.startsWith('video/'))out+=await videoThumbHTML(item);
+        }
+      }
+      return out?'<div class="pdf-media-grid">'+out+'</div>':'';
+    }
+
+    root=document.createElement('div');
+    root.id='nvPdfRender';
+    root.style.cssText='position:fixed;left:-12000px;top:0;width:1100px;background:#f3f6fb;padding:22px;box-sizing:border-box;font-family:Arial,sans-serif;color:#172033;z-index:-1;';
+    const css=document.createElement('style');
+    css.textContent=`
+      #nvPdfRender *{box-sizing:border-box}
+      .pdf-head{background:linear-gradient(135deg,#0d66c2,#1785d8);color:#fff;border-radius:15px;padding:12px 17px;margin-bottom:9px}
+      .pdf-title{font-size:22px;font-weight:800}.pdf-sub{font-size:10px;margin-top:3px;opacity:.96}
+      .pdf-grid3{display:grid;grid-template-columns:1fr 1fr 1.65fr;gap:7px;margin-bottom:8px}.pdf-info{background:#fff;border:1px solid #dce3ed;border-radius:9px;padding:7px 9px}.pdf-label{font-size:8px;color:#687386;font-weight:700;margin-bottom:2px}.pdf-value{font-size:11px;font-weight:700;word-break:break-word}
+      .pdf-section{background:#fff;border-radius:10px;border:1px solid #dce3ed;margin:7px 0;overflow:hidden}.pdf-section-head{padding:6px 10px;color:#fff;font-size:11px;font-weight:800}.blue{background:#236cc4}.green{background:#23613e}.gold{background:#b57a14}.pink{background:#a64a75}.purple{background:#6551a6}
+      .pdf-body{padding:7px 9px}.pdf-speech{border:1px solid #e1e6ee;border-radius:7px;padding:6px 7px;margin:4px 0;background:#f8fafc}.pdf-speech strong{font-size:9px}.pdf-speech p{margin:3px 0 0;font-size:9px;line-height:1.2}
+      .pdf-speech-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}.pdf-speech-grid .pdf-speech{margin:0}
+      .pdf-days{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}.pdf-day{border:1px solid #e1e6ee;border-radius:7px;padding:6px;background:#fbfcfe}.pdf-day h4{margin:0 0 4px;font-size:9px;color:#174d8c}.pdf-period{padding:4px 5px;border-radius:6px;margin:3px 0;font-size:8px;line-height:1.25}.morning{background:#fff7df;border:1px solid #f0d98a}.afternoon{background:#edf4ff;border:1px solid #c7dbf8}.food{background:#fff0f6;border:1px solid #efc5d8}
+      .pdf-arr{display:grid;grid-template-columns:1fr 1fr;gap:6px}.pdf-arr-card{border:1px solid #e1e6ee;border-radius:7px;padding:6px;background:#fbfcfe}.pdf-arr-card h4{margin:0 0 4px;color:#33415c;font-size:9px}.pdf-line{font-size:8px;margin:2px 0}.pdf-footer{text-align:center;color:#7a8495;font-size:7px;margin-top:5px}
+      .pdf-media-grid{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}.pdf-media-item{width:76px;background:#fff;border:1px solid #dce3ed;border-radius:5px;padding:2px;overflow:hidden;text-align:center}.pdf-media-item img{display:block;width:100%;height:54px;object-fit:cover;border-radius:3px}.pdf-video-thumb div,.pdf-video-fallback{font-size:6.5px;color:#596579;margin-top:2px;word-break:break-word}.pdf-video-thumb img{height:54px}.pdf-video-fallback{height:58px;display:flex;align-items:center;justify-content:center}
+      .pdf-food-days{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}.pdf-food-day{border:1px solid #e1e6ee;border-radius:7px;padding:5px;background:#fff8fb}.pdf-food-day h4{margin:0 0 3px;font-size:9px;color:#8a3c60}.pdf-food-line{font-size:8px;line-height:1.25;margin:2px 0}
+    `;
+    root.appendChild(css);
+
+    const html=[];
+    html.push('<div class="pdf-head"><div class="pdf-title">📅 Agenda de la visita</div><div class="pdf-sub">📋 Organización y programa del Superintendente de circuito</div></div>');
+    html.push('<div class="pdf-grid3"><div class="pdf-info"><div class="pdf-label">📅 Día / Fecha</div><div class="pdf-value">'+escPdf(date?fmt(date):'')+'</div></div><div class="pdf-info"><div class="pdf-label">🕐 Hora</div><div class="pdf-value">'+escPdf(time||'—')+'</div></div><div class="pdf-info"><div class="pdf-label">👤 Superintendente de circuito</div><div class="pdf-value">'+escPdf(speaker||'—')+'</div></div></div>');
+
+    if(week||weekend||extraSpeeches.some(x=>x?.speech)){
+      html.push('<div class="pdf-section"><div class="pdf-section-head blue">📄 Discursos</div><div class="pdf-body"><div class="pdf-speech-grid">');
+      if(week)html.push('<div class="pdf-speech"><strong>Entre semana</strong><p>'+escPdf(week)+'</p>'+await mediaBlock(['weekImage','weekVideo'])+'</div>');
+      if(weekend)html.push('<div class="pdf-speech"><strong>Fin de semana</strong><p>'+escPdf(weekend)+'</p>'+await mediaBlock(['weekendImage','weekendVideo'])+'</div>');
+      for(const x of extraSpeeches){if(x?.speech){const slots=['extraSpeech_'+x.id+'_image','extraSpeech_'+x.id+'_video'];html.push('<div class="pdf-speech"><strong>➕ '+escPdf(x.type||'Discurso adicional')+'</strong><p>'+escPdf(x.speech)+'</p>'+await mediaBlock(slots)+'</div>')}}
+      html.push('</div></div></div>');
+    }
+
+    const pt=val('nvPrecTopic'),pp=val('nvPrecPlace'),pd=val('nvPrecDate'),ph=val('nvPrecTime'),et=val('nvEldTopic'),ep=val('nvEldPlace'),ed=val('nvEldDate'),eh=val('nvEldTime');
+    if(pt||pp||pd||ph||et||ep||ed||eh){
+      let a='<div class="pdf-section"><div class="pdf-section-head purple">👥 Arreglos de la visita</div><div class="pdf-body"><div class="pdf-arr">';
+      if(pt||pp||pd||ph)a+='<div class="pdf-arr-card"><h4>👥 Reunión con precursores</h4>'+(pt?'<div class="pdf-line">📄 '+escPdf(pt)+'</div>':'')+(pp?'<div class="pdf-line">📍 '+escPdf(pp)+'</div>':'')+(pd?'<div class="pdf-line">📅 '+escPdf(fmt(pd))+'</div>':'')+(ph?'<div class="pdf-line">🕐 '+escPdf(ph)+'</div>':'')+await mediaBlock(['precImage','precVideo'])+'</div>';
+      if(et||ep||ed||eh)a+='<div class="pdf-arr-card"><h4>👥 Reunión con ancianos y ministeriales</h4>'+(et?'<div class="pdf-line">📄 '+escPdf(et)+'</div>':'')+(ep?'<div class="pdf-line">📍 '+escPdf(ep)+'</div>':'')+(ed?'<div class="pdf-line">📅 '+escPdf(fmt(ed))+'</div>':'')+(eh?'<div class="pdf-line">🕐 '+escPdf(eh)+'</div>':'')+await mediaBlock(['eldImage','eldVideo'])+'</div>';
+      a+='</div></div></div>';html.push(a);
+    }
+
+    const days=[];
+    ['Wed','Thu','Fri','Sat','Sun'].forEach(k=>{
+      const mt=val('nvSvc'+k+'MorningTime'),mp=val('nvSvc'+k+'MorningPlace'),at=val('nvSvc'+k+'AfternoonTime'),ap=val('nvSvc'+k+'AfternoonPlace');
+      if(mt||mp||at||ap){
+        let d='<div class="pdf-day"><h4>'+dayNames[k]+'</h4>';
+        if(mt||mp)d+='<div class="pdf-period morning"><strong>☀️ Mañana</strong><br>'+(mt?'🕐 '+escPdf(mt)+' ':'')+(mp?'📍 '+escPdf(mp):'')+'</div>';
+        if(at||ap)d+='<div class="pdf-period afternoon"><strong>🌙 Tarde</strong><br>'+(at?'🕐 '+escPdf(at)+' ':'')+(ap?'📍 '+escPdf(ap):'')+'</div>';
+        d+='</div>';days.push(d);
+      }
+    });
+    if(days.length)html.push('<div class="pdf-section"><div class="pdf-section-head gold">📍 Salidas para el servicio</div><div class="pdf-body"><div class="pdf-days">'+days.join('')+'</div></div></div>');
+
+    const food=[];
+    ['Wed','Thu','Fri','Sat','Sun'].forEach(k=>{
+      const fn=val('nvFood'+k+'Name'),fp=val('nvFood'+k+'Place'),ft=val('nvFood'+k+'Time');
+      if(fn||fp||ft)food.push('<div class="pdf-food-day"><h4>'+dayNames[k]+'</h4>'+(fn?'<div class="pdf-food-line">👤 '+escPdf(fn)+'</div>':'')+(fp?'<div class="pdf-food-line">📍 '+escPdf(fp)+'</div>':'')+(ft?'<div class="pdf-food-line">🕐 '+escPdf(ft)+'</div>':'')+'</div>');
+    });
+    if(food.length)html.push('<div class="pdf-section"><div class="pdf-section-head pink">🍴 Arreglos de comida</div><div class="pdf-body"><div class="pdf-food-days">'+food.join('')+'</div></div></div>');
+    html.push('<div class="pdf-footer">Mi Agenda · Agenda de la visita</div>');
+
+    root.insertAdjacentHTML('beforeend',html.join(''));
+    document.body.appendChild(root);
+
+    const imgs=Array.from(root.querySelectorAll('img'));
+    await Promise.all(imgs.map(img=>img.complete?Promise.resolve():new Promise(resolve=>{let done=false;const finish=()=>{if(done)return;done=true;resolve()};img.onload=finish;img.onerror=finish;setTimeout(finish,3000)})));
+    if(document.fonts?.ready){try{await Promise.race([document.fonts.ready,new Promise(r=>setTimeout(r,1000))])}catch(e){}}
+    await new Promise(r=>setTimeout(r,80));
+
+    const rw=Math.max(1,root.scrollWidth||1100),rh=Math.max(1,root.scrollHeight||800);
+    const maxPixels=4200000;
+    let captureScale=Math.min(1.25,Math.sqrt(maxPixels/(rw*rh)));
+    captureScale=Math.max(.72,captureScale);
+    canvas=await html2canvas(root,{scale:captureScale,useCORS:true,backgroundColor:'#f3f6fb',logging:false,imageTimeout:6000,removeContainer:true});
+    if(!canvas?.width||!canvas?.height)throw new Error('La captura del PDF quedó vacía.');
+
+    const pdf=new JsPDF({orientation:'landscape',unit:'mm',format:'a4',compress:true});
+    const pageW=297,pageH=210,margin=6;
+    const maxW=pageW-margin*2,maxH=pageH-margin*2;
+    const fit=Math.min(maxW/canvas.width,maxH/canvas.height);
+    const imgW=canvas.width*fit,imgH=canvas.height*fit;
+    const x=(pageW-imgW)/2,y=(pageH-imgH)/2;
+    const jpeg=canvas.toDataURL('image/jpeg',.86);
+    pdf.addImage(jpeg,'JPEG',x,y,imgW,imgH,'','FAST');
+
+    const fileDate=date||new Date().toISOString().slice(0,10);
+    const fileName='Agenda_de_la_visita_'+fileDate+'.pdf';
+    const blob=pdf.output('blob');
+    if(!blob||!blob.size)throw new Error('El archivo PDF quedó vacío.');
+    window.__lastNextVisitPDF={blob,fileName};
+    if(shouldDownload){
+      const url=URL.createObjectURL(blob);
+      try{
+        const a=document.createElement('a');a.href=url;a.download=fileName;a.rel='noopener';a.style.display='none';
+        document.body.appendChild(a);a.click();a.remove();
+      }finally{setTimeout(()=>URL.revokeObjectURL(url),1200)}
+    }
+    return {blob,fileName};
+  }catch(err){
+    console.error('Error generando PDF visual:',err);
+    if(!silent)alert('No se pudo generar el PDF. '+(err?.message||'Inténtalo de nuevo.'));
+    if(silent)throw err;
+    return null;
+  }finally{
+    if(root?.isConnected)root.remove();
+    if(canvas){try{canvas.width=1;canvas.height=1}catch(e){}}
+    nvPdfDownloadBusy=false;
+    if(pdfBtn){pdfBtn.disabled=false;pdfBtn.textContent=originalBtnText;}
+  }
+}
+
+async function showNextVisitAgenda(id){
+  const body=$('nvAgendaBody'),modal=$('nvAgendaModal');
+  if(!body||!modal){alert('No se pudo abrir la vista previa.');return}
+  const e=events.find(x=>String(x.id)===String(id));
+  if(!e||!e.nextVisit){body.innerHTML='<div class="nv-preview-loading">No se encontró la visita guardada.</div>';modal.style.display='flex';return}
+  const n=e.nextVisit||{};
+  const dayNames={Wed:'Miércoles',Thu:'Jueves',Fri:'Viernes',Sat:'Sábado',Sun:'Domingo'};
+  body.innerHTML='<div class="nv-preview-loading">⏳ Preparando la vista previa…</div>';
+  modal.style.display='flex';
+  try{
+    window.__nvPreviewUrls=window.__nvPreviewUrls||[];
+    window.__nvPreviewUrls.forEach(u=>{try{URL.revokeObjectURL(u)}catch(err){}});
+    window.__nvPreviewUrls=[];
+
+    async function mediaHTML(slots){
+      let out='';
+      for(const slot of slots){
+        let arr=[];
+        try{arr=await nvGetMedia(e.id,slot)||[]}catch(err){console.warn('Vista previa: no se pudo leer',slot,err);arr=[]}
+        for(const item of arr){
+          try{
+            if(!item||!(item.blob instanceof Blob))continue;
+            const type=String(item.type||item.blob.type||'');
+            const url=URL.createObjectURL(item.blob);window.__nvPreviewUrls.push(url);
+            if(type.startsWith('image/'))out+='<div class="nv-pdf-media-item"><img src="'+url+'" alt="Imagen adjunta"></div>';
+            else if(type.startsWith('video/'))out+='<div class="nv-pdf-media-item"><video src="'+url+'" controls playsinline preload="metadata"></video><div>🎥 '+esc(item.name||'Video adjunto')+'</div></div>';
+          }catch(err){console.warn('Vista previa: archivo omitido',err)}
+        }
+      }
+      return out?'<div class="nv-pdf-media-grid">'+out+'</div>':'';
+    }
+
+    const pLine=(icon,text)=>text?'<div class="nv-pdf-line">'+icon+' '+esc(text)+'</div>':'';
+    const extra=Array.isArray(n.extraSpeeches)?n.extraSpeeches:[];
+    let html='';
+    html+='<div class="nv-pdf-head"><div class="nv-pdf-title">📅 Agenda de la visita</div><div class="nv-pdf-sub">📋 Organización y programa del Superintendente de circuito</div></div>';
+    html+='<div class="nv-pdf-grid3"><div class="nv-pdf-info"><div class="nv-pdf-label">📅 Día / Fecha</div><div class="nv-pdf-value">'+esc(e.date?fmt(e.date):'—')+'</div></div><div class="nv-pdf-info"><div class="nv-pdf-label">🕐 Hora</div><div class="nv-pdf-value">'+esc(e.time||'—')+'</div></div><div class="nv-pdf-info"><div class="nv-pdf-label">👤 Superintendente de circuito</div><div class="nv-pdf-value">'+esc(e.speaker||'—')+'</div></div></div>';
+
+    if(n.weekSpeech||n.weekendSpeech||extra.some(x=>x?.speech)){
+      html+='<div class="nv-pdf-section"><div class="nv-pdf-section-head blue">📄 Discursos</div><div class="nv-pdf-body"><div class="nv-pdf-speech-grid">';
+      if(n.weekSpeech)html+='<div class="nv-pdf-speech"><strong>Entre semana</strong><p>'+esc(n.weekSpeech)+'</p>'+await mediaHTML(['weekImage','weekVideo'])+'</div>';
+      if(n.weekendSpeech)html+='<div class="nv-pdf-speech"><strong>Fin de semana</strong><p>'+esc(n.weekendSpeech)+'</p>'+await mediaHTML(['weekendImage','weekendVideo'])+'</div>';
+      for(const x of extra){if(x?.speech)html+='<div class="nv-pdf-speech"><strong>➕ '+esc(x.type||'Discurso adicional')+'</strong><p>'+esc(x.speech)+'</p>'+await mediaHTML(['extraSpeech_'+x.id+'_image','extraSpeech_'+x.id+'_video'])+'</div>'}
+      html+='</div></div></div>';
+    }
+
+    const pt=n.prec?.topic||'',pp=n.prec?.place||'',pd=n.prec?.date||'',ph=n.prec?.time||'';
+    const et=n.eld?.topic||'',ep=n.eld?.place||'',ed=n.eld?.date||'',eh=n.eld?.time||'';
+    if(pt||pp||pd||ph||et||ep||ed||eh){
+      html+='<div class="nv-pdf-section"><div class="nv-pdf-section-head purple">👥 Arreglos de la visita</div><div class="nv-pdf-body"><div class="nv-pdf-arr">';
+      if(pt||pp||pd||ph)html+='<div class="nv-pdf-arr-card"><h4>👥 Reunión con precursores</h4>'+pLine('📄',pt)+pLine('📍',pp)+pLine('📅',pd?fmt(pd):'')+pLine('🕐',ph)+await mediaHTML(['precImage','precVideo'])+'</div>';
+      if(et||ep||ed||eh)html+='<div class="nv-pdf-arr-card"><h4>👥 Reunión con ancianos y ministeriales</h4>'+pLine('📄',et)+pLine('📍',ep)+pLine('📅',ed?fmt(ed):'')+pLine('🕐',eh)+await mediaHTML(['eldImage','eldVideo'])+'</div>';
+      html+='</div></div></div>';
+    }
+
+    const days=[];
+    ['Wed','Thu','Fri','Sat','Sun'].forEach(k=>{
+      const s=n.service?.[k]||{};
+      const morning=s.morning||{};const afternoon=s.afternoon||{};
+      if(morning.time||morning.place||afternoon.time||afternoon.place){
+        let d='<div class="nv-pdf-day"><h4>'+dayNames[k]+'</h4>';
+        if(morning.time||morning.place)d+='<div class="nv-pdf-period morning"><strong>☀️ Mañana</strong>'+pLine('🕐',morning.time)+pLine('📍',morning.place)+'</div>';
+        if(afternoon.time||afternoon.place)d+='<div class="nv-pdf-period afternoon"><strong>🌙 Tarde</strong>'+pLine('🕐',afternoon.time)+pLine('📍',afternoon.place)+'</div>';
+        d+='</div>';days.push(d);
+      }
+    });
+    if(days.length)html+='<div class="nv-pdf-section"><div class="nv-pdf-section-head gold">📍 Salidas para el servicio</div><div class="nv-pdf-body"><div class="nv-pdf-days">'+days.join('')+'</div></div></div>';
+
+    const food=[];
+    ['Wed','Thu','Fri','Sat','Sun'].forEach(k=>{const f=n.food?.[k]||{};if(f.name||f.place||f.time)food.push('<div class="nv-pdf-food-day"><h4>'+dayNames[k]+'</h4>'+pLine('👤',f.name)+pLine('📍',f.place)+pLine('🕐',f.time)+'</div>')});
+    if(food.length)html+='<div class="nv-pdf-section"><div class="nv-pdf-section-head pink">🍴 Arreglos de comida</div><div class="nv-pdf-body"><div class="nv-pdf-food-days">'+food.join('')+'</div></div></div>';
+    html+='<div class="nv-pdf-footer">Mi Agenda · Agenda de la visita</div>';
+    body.innerHTML=`<div class="nv-pdf-preview">${html}</div><div class="nv-preview-actions"><button type="button" class="btn primary" onclick="editNextVisitFromPreview('${esc(String(e.id))}')">✏️ EDITAR</button><div class="nv-share-wrap"><button type="button" class="btn" onclick="toggleNvShareMenu(event)">📤 COMPARTIR</button><div id="nvShareMenu" class="nv-share-menu" role="menu"><button type="button" class="btn share-pdf" data-share-kind="pdf" disabled onclick="shareNextVisitWhatsApp('pdf','${esc(String(e.id))}'); closeNvShareMenu()">⏳ PDF</button><button type="button" class="btn share-jpg" data-share-kind="jpg" disabled onclick="shareNextVisitWhatsApp('jpg','${esc(String(e.id))}'); closeNvShareMenu()">⏳ JPG</button></div></div><button type="button" class="btn danger" onclick="deleteNextVisitFromPreview('${esc(String(e.id))}')">🗑️ ELIMINAR</button></div>`;
+    const imgs=Array.from(body.querySelectorAll('img'));
+    await Promise.all(imgs.map(img=>img.complete?Promise.resolve():new Promise(resolve=>{img.onload=resolve;img.onerror=resolve;setTimeout(resolve,2500)})));
+    await prepareNextVisitShareFiles(e.id);
+  }catch(err){
+    console.error('Error en vista previa de la visita:',err);
+    body.innerHTML='<div class="nv-preview-loading">⚠️ No se pudo generar la vista previa.<br><small>'+esc(err?.message||'Error inesperado')+'</small></div>';
+  }
+}
+function editNextVisitFromPreview(id){
+  closeNextVisitAgenda();
+  showNextVisit(id);
+}
+async function deleteNextVisitFromPreview(id){
+  const key=String(id||'').trim();
+  if(!key)return;
+  clearNextVisitShareCache(key);
+  const index=events.findIndex(x=>String(x.id)===key&&x.type==='Próxima visita');
+  if(index<0){
+    alert('No se encontró la agenda de la visita.');
+    return;
+  }
+  if(!confirm('¿Eliminar esta agenda de la visita? Esta acción no se puede deshacer.'))return;
+
+  // Primero eliminamos el registro principal y cambiamos la interfaz.
+  // No hacemos depender el regreso al formulario de IndexedDB: si la limpieza
+  // multimedia tarda o falla, la agenda igualmente debe eliminarse y la UI debe regresar.
+  events.splice(index,1);
+  save();
+  try{localStorage.setItem(BACKUP_KEY,JSON.stringify(events))}catch(err){}
+
+  closeNextVisitAgenda();
+  try{
+    // Abrir directamente una visita NUEVA, sin reutilizar el estado anterior.
+    $('home').classList.add('hidden');
+    $('formPanel').classList.add('hidden');
+    $('agendaPanel').classList.add('hidden');
+    $('servicePanel').classList.add('hidden');
+    $('configPanel').classList.add('hidden');
+    $('serviceMonthPanel').classList.add('hidden');
+    $('nextVisitPanel').classList.remove('hidden');
+    resetNvForm();
+    const status=$('nvStatus');
+    if(status)status.textContent='Agenda eliminada. Puedes crear una nueva visita.';
+    scrollTo(0,0);
+  }catch(err){
+    console.error('No se pudo mostrar el formulario después de eliminar:',err);
+    goHome();
+  }
+
+  // La limpieza de imágenes/videos se hace después y no bloquea la navegación.
+  try{await nvDeleteMedia(key)}catch(err){console.warn('La visita fue eliminada, pero algunos archivos multimedia no pudieron limpiarse:',err)}
+}
+
+function toggleNvShareMenu(ev){
+  ev?.stopPropagation();
+  const menu=$('nvShareMenu');
+  if(!menu)return;
+  menu.classList.toggle('open');
+}
+function closeNvShareMenu(){
+  const menu=$('nvShareMenu');
+  if(menu)menu.classList.remove('open');
+}
+document.addEventListener('click',function(ev){
+  const wrap=ev.target.closest('.nv-share-wrap');
+  if(!wrap)closeNvShareMenu();
+});
+
+let nvShareCache=new Map();
+let nvSharePreparing=new Set();
+
+function clearNextVisitShareCache(id){
+  const key=String(id||'').trim();
+  if(!key)return;
+  nvShareCache.delete(key);
+  nvSharePreparing.delete(key);
+}
+
+async function createNextVisitShareFiles(id){
+  const key=String(id||'').trim();
+  const target=document.querySelector('#nvAgendaBody .nv-pdf-preview');
+  if(!key||!target)throw new Error('La vista previa todavía no está lista.');
+  const html2canvas=await ensureHtml2Canvas();
+  const imgs=Array.from(target.querySelectorAll('img'));
+  await Promise.all(imgs.map(img=>img.complete?Promise.resolve():new Promise(resolve=>{
+    let done=false;const finish=()=>{if(done)return;done=true;resolve()};
+    img.onload=finish;img.onerror=finish;setTimeout(finish,3000)
+  })));
+  await new Promise(r=>setTimeout(r,80));
+  const canvas=await html2canvas(target,{scale:Math.min(2,window.devicePixelRatio||1.5),useCORS:true,backgroundColor:'#f3f6fb',logging:false,imageTimeout:6000,removeContainer:true});
+  if(!canvas?.width||!canvas?.height)throw new Error('No se pudo capturar la vista previa.');
+  const date=(events.find(x=>String(x.id)===key)||{}).date||new Date().toISOString().slice(0,10);
+  const base='Agenda_de_la_visita_'+date;
+  const jpgBlob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('No se pudo crear el JPG.')),'image/jpeg',.92));
+  const JsPDF=await ensureJsPDF();
+  const pdf=new JsPDF({orientation:'landscape',unit:'mm',format:'a4',compress:true});
+  const pageW=297,pageH=210,margin=6,maxW=pageW-margin*2,maxH=pageH-margin*2;
+  const fit=Math.min(maxW/canvas.width,maxH/canvas.height),imgW=canvas.width*fit,imgH=canvas.height*fit;
+  const jpeg=canvas.toDataURL('image/jpeg',.88);
+  pdf.addImage(jpeg,'JPEG',(pageW-imgW)/2,(pageH-imgH)/2,imgW,imgH,'','FAST');
+  const pdfBlob=pdf.output('blob');
+  canvas.width=1;canvas.height=1;
+  if(!pdfBlob?.size||!jpgBlob?.size)throw new Error('No se pudieron preparar los archivos para compartir.');
+  const files={
+    pdf:new File([pdfBlob],base+'.pdf',{type:'application/pdf'}),
+    jpg:new File([jpgBlob],base+'.jpg',{type:'image/jpeg'})
+  };
+  nvShareCache.set(key,files);
+  return files;
+}
+
+async function prepareNextVisitShareFiles(id){
+  const key=String(id||'').trim();
+  if(!key||nvShareCache.has(key)||nvSharePreparing.has(key))return;
+  const menu=$('nvShareMenu');
+  if(!menu)return;
+  const pdfBtn=menu.querySelector('[data-share-kind="pdf"]');
+  const jpgBtn=menu.querySelector('[data-share-kind="jpg"]');
+  nvSharePreparing.add(key);
+  if(pdfBtn){pdfBtn.disabled=true;pdfBtn.textContent='⏳ PDF'}
+  if(jpgBtn){jpgBtn.disabled=true;jpgBtn.textContent='⏳ JPG'}
+  try{
+    await createNextVisitShareFiles(key);
+    if(pdfBtn){pdfBtn.disabled=false;pdfBtn.textContent='📄 PDF'}
+    if(jpgBtn){jpgBtn.disabled=false;jpgBtn.textContent='🖼️ JPG'}
+  }catch(err){
+    console.error('No se pudieron preparar los archivos para compartir:',err);
+    if(pdfBtn){pdfBtn.disabled=true;pdfBtn.textContent='📄 PDF no disponible'}
+    if(jpgBtn){jpgBtn.disabled=true;jpgBtn.textContent='🖼️ JPG no disponible'}
+    const msg='No se pudieron preparar los archivos para compartir. '+(err?.message||'Verifica tu conexión y vuelve a abrir la vista previa.');
+    const status=$('nvStatus');
+    if(status)status.textContent=msg;
+  }finally{nvSharePreparing.delete(key)}
+}
+
+async function shareNextVisitWhatsApp(kind,id){
+  const key=String(id||'').trim();
+  const e=events.find(x=>String(x.id)===key&&x.type==='Próxima visita');
+  if(!e){alert('No se encontró la agenda de la visita.');return false}
+
+  const shareText='📅 Agenda de la visita'+(e.speaker?' — '+e.speaker:'')+(e.date?' · '+fmt(e.date):'');
+  let file=nvShareCache.get(key)?.[kind];
+
+  // El archivo se genera directamente desde la vista previa, conservando
+  // exactamente su diseño, imágenes y distribución.
+  if(!file){
+    try{
+      const files=await createNextVisitShareFiles(key);
+      file=files?.[kind];
+    }catch(err){
+      console.error('Preparando archivo para compartir:',err);
+      alert('No se pudo preparar el archivo para compartir. '+(err?.message||''));
+      return false;
+    }
+  }
+  if(!file)return false;
+
+  // En teléfonos/tablets compatibles, el archivo real se entrega al menú
+  // nativo de compartir y WhatsApp puede recibirlo como adjunto.
+  if(typeof navigator.share==='function'){
+    try{
+      let canShareFiles=true;
+      if(typeof navigator.canShare==='function'){
+        try{canShareFiles=navigator.canShare({files:[file]})}catch(err){canShareFiles=false}
+      }
+      if(canShareFiles){
+        await navigator.share({title:'Agenda de la visita',text:shareText,files:[file]});
+        return true;
+      }
+    }catch(err){
+      if(err?.name==='AbortError')return false;
+      console.warn('Web Share no pudo compartir el archivo:',err);
+    }
+  }
+
+  // En computadora intentamos abrir la APLICACIÓN de WhatsApp mediante
+  // su esquema nativo. No usamos WhatsApp Web y tampoco descargamos el archivo.
+  // Si el navegador bloquea el esquema, mostramos una indicación clara.
+  try{
+    const wa='whatsapp://send?text='+encodeURIComponent(shareText);
+    const before=Date.now();
+    window.location.href=wa;
+    setTimeout(()=>{
+      // Si la aplicación no respondió, no redirigimos a WhatsApp Web.
+      // El archivo permanece generado en memoria para los entornos que
+      // admiten Web Share con archivos.
+      const status=$('nvStatus');
+      if(status && Date.now()-before<2500){
+        status.textContent='Se intentó abrir la aplicación de WhatsApp. Si no se abrió, permite abrir enlaces de WhatsApp desde este navegador.';
+      }
+    },1200);
+    return true;
+  }catch(err){
+    console.error('No se pudo abrir la aplicación de WhatsApp:',err);
+    alert('No se pudo abrir la aplicación de WhatsApp desde este navegador.');
+    return false;
+  }
+}
+
+function closeNextVisitAgenda(){const modal=$('nvAgendaModal');if(modal)modal.style.display='none';(window.__nvPreviewUrls||[]).forEach(u=>{try{URL.revokeObjectURL(u)}catch(err){}});window.__nvPreviewUrls=[];nvShareCache.clear();nvSharePreparing.clear()}
+let elderMeetingFiles=[];
+function renderElderFiles(){
+  const box=$('elderFileList');if(!box)return;
+  if(!elderMeetingFiles.length){box.textContent='Aún no hay archivos adjuntos. Puedes agregar uno por uno o seleccionar varios.';return;}
+  box.innerHTML=elderMeetingFiles.map((f,i)=>{
+    const type=String(f.type||'').toLowerCase();
+    let preview='';
+    if(type.startsWith('image/'))preview='<img class="elder-file-preview" src="'+esc(f.data)+'" alt="Vista previa: '+esc(f.name||'imagen')+'">';
+    else if(type==='application/pdf'||/\.pdf$/i.test(f.name||''))preview='<iframe class="elder-file-preview" src="'+esc(f.data)+'#toolbar=1&navpanes=0" title="Vista previa: '+esc(f.name||'PDF')+'"></iframe>';
+    else preview='<div class="meta">Vista previa no disponible para este tipo de archivo.</div>';
+    return '<div class="elder-file"><div class="elder-file-name">📎 '+esc(f.name||('Archivo '+(i+1)))+'</div>'+preview+'<div class="elder-file-actions"><button type="button" class="btn secondary small" onclick="elderOpenFile('+i+')">Ver / abrir</button><button type="button" class="btn danger small" onclick="elderRemoveFile('+i+')">Quitar</button></div></div>';
+  }).join('');
+}
+function elderOpenFile(i){
+  const f=elderMeetingFiles[i];if(!f||!f.data)return;
+  try{
+    // Abrir como Blob URL evita pestañas en blanco causadas por data URLs largos.
+    const parts=String(f.data).split(',');
+    if(parts.length<2)throw new Error('El archivo adjunto no contiene datos válidos.');
+    const mime=(f.type||parts[0].match(/data:([^;]+)/)?.[1]||'application/octet-stream');
+    const binary=atob(parts.slice(1).join(','));
+    const bytes=new Uint8Array(binary.length);
+    for(let n=0;n<binary.length;n++)bytes[n]=binary.charCodeAt(n);
+    const blob=new Blob([bytes],{type:mime});
+    const url=URL.createObjectURL(blob);
+    const w=window.open(url,'_blank');
+    if(!w){URL.revokeObjectURL(url);alert('El navegador bloqueó la ventana. Permite ventanas emergentes para abrir el archivo.');return;}
+    // Mantener el Blob URL vivo mientras el navegador abre/lee el documento.
+    setTimeout(()=>URL.revokeObjectURL(url),120000);
+  }catch(err){console.error('No se pudo abrir el archivo adjunto:',err);alert('No se pudo abrir este archivo. Intenta adjuntarlo nuevamente.');}
+}
+async function elderHandleFiles(ev){const chosen=Array.from(ev.target.files||[]);if(!chosen.length)return;const status=$('elderReadStatus');try{for(const f of chosen){if(f.size>12*1024*1024){alert('El archivo '+f.name+' supera 12 MB y no se adjuntó.');continue;}const data=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result));r.onerror=reject;r.readAsDataURL(f)});elderMeetingFiles.push({name:f.name,type:f.type||'application/octet-stream',data,size:f.size});}renderElderFiles();if(status)status.textContent='Archivos adjuntos: '+elderMeetingFiles.length+'.';}catch(err){console.error(err);alert('No se pudieron adjuntar todos los archivos.')}finally{ev.target.value=''}}
+function elderRemoveFile(i){elderMeetingFiles.splice(i,1);renderElderFiles()}
+
+
+function elderAddMeeting(){if($('type').value!=='Reunión de ancianos')return;const id=$('editId').value;if(id){const keepDate=$('date').value;saveEvent(new Event('submit',{cancelable:true}));openForm('Reunión de ancianos');$('date').value=keepDate||$('date').value;return;}const d=$('date').value,t=$('time').value,speaker=$('speaker').value.trim(),place=$('place').value.trim();if(!d){alert('Indica la fecha antes de agregar la reunión.');return;}const old=events.find(x=>x.type==='Reunión de ancianos'&&x.date===d&&x.time===t&&x.speaker===speaker&&x.place===place);if(!old){events.push({id:String(Date.now()),type:'Reunión de ancianos',date:d,time:t,speaker,congregation:$('congregation').value.trim(),speech:$('speech').value.trim(),place,assignment:'',extra:'',notes:$('notes').value.trim(),elderFiles:elderMeetingFiles.slice(),reminderPreset:$('reminderPreset').value,reminderAt:calculateReminderAt($('reminderPreset').value),reminderSent:false});save();}openForm('Reunión de ancianos');$('date').value=d;$('elderReadStatus').textContent='Reunión agregada. Completa los datos de la siguiente.'}
+function elderDeleteMeeting(){const id=$('editId').value;if(!id){if(!confirm('¿Limpiar los datos de esta nueva reunión?'))return;openForm('Reunión de ancianos');return;}if(!confirm('¿Eliminar esta reunión de ancianos? Esta acción no se puede deshacer.'))return;events=events.filter(x=>String(x.id)!==String(id));save();showAgenda()}
+async function saveEvent(ev){
+ev.preventDefault();let id=$('editId').value||String(Date.now());
+const previousEvent=id?events.find(x=>x.id===id):null;
+let type=$('type').value;let assignment=type==='Asignación'?($('assignmentSelect').value==='Otro'?$('assignmentOther').value.trim():$('assignmentSelect').value):$('assignment').value.trim();
+let reminderPreset=$('reminderPreset').value;let reminderAt=calculateReminderAt(reminderPreset);if(reminderPreset==='custom') reminderAt=$('reminderDateTime').value;const reminderUnchanged=previousEvent&&previousEvent.reminderPreset===reminderPreset&&previousEvent.reminderAt===reminderAt;let e={id:id,type:type,date:$('date').value,time:$('time').value,speaker:$('speaker').value.trim(),congregation:$('congregation').value.trim(),speech:$('speech').value.trim(),place:$('place').value.trim(),assignment:assignment,extra:$('extra').value.trim(),notes:$('notes').value.trim(),reminderPreset:reminderPreset,reminderAt:reminderAt,reminderSent:reminderUnchanged?!!previousEvent.reminderSent:false};if(type==='Reunión de ancianos'){try{await elderFilesPut(id,elderMeetingFiles.slice());e.elderFiles=elderMeetingFiles.map(f=>({name:f.name,type:f.type,size:f.size}));}catch(fileErr){console.error(fileErr);alert('No se pudieron guardar los archivos adjuntos en el almacenamiento del navegador. No se han confirmado los cambios. Conserva esta ventana abierta e intenta con archivos más pequeños.');return;}}
+let i=events.findIndex(x=>String(x.id)===String(id));if(i>=0)events[i]=e;else events.push(e);
+if(type==='Reunión de ancianos'){
+  // Mantener el contenido de los adjuntos fuera de localStorage: solo se guardan referencias/metadata.
+  events.forEach(ev=>{if(ev.type==='Reunión de ancianos'&&Array.isArray(ev.elderFiles))ev.elderFiles=ev.elderFiles.map(f=>({name:f.name||'Archivo',type:f.type||'application/octet-stream',size:f.size||0}));});
+  try{localStorage.removeItem(BACKUP_KEY)}catch(cleanErr){}
+  save();
+  showElderMeetingPreview();
+  return;
+}
+save();showAgenda()
+}
+function showAgenda(){$('home').classList.add('hidden');$('formPanel').classList.add('hidden');$('nextVisitPanel').classList.add('hidden');$('servicePanel').classList.add('hidden');$('configPanel').classList.add('hidden');$('serviceMonthPanel').classList.add('hidden');$('agendaPanel').classList.remove('hidden');buildMonths();renderAgenda();scrollTo(0,0)}
+function showServiceMonth(){
+  loadServiceProfile();
+  $('home').classList.add('hidden');$('formPanel').classList.add('hidden');$('nextVisitPanel').classList.add('hidden');$('agendaPanel').classList.add('hidden');$('servicePanel').classList.add('hidden');$('configPanel').classList.add('hidden');$('serviceMonthPanel').classList.remove('hidden');
+  renderServiceMonth();scrollTo(0,0);
+}
+function showService(){loadServiceProfile();
+$('home').classList.add('hidden');$('formPanel').classList.add('hidden');$('nextVisitPanel').classList.add('hidden');$('agendaPanel').classList.add('hidden');$('configPanel').classList.add('hidden');$('serviceMonthPanel').classList.add('hidden');$('servicePanel').classList.remove('hidden');
+const now=localMonthISO();
+if(!$('serviceDate').value)$('serviceDate').value=localDateISO();
+if(!$('serviceMonthFilter').value)$('serviceMonthFilter').value=now;
+renderServiceHomeSummary();
+if(!$('studyDate').value)$('studyDate').value=localDateISO();
+clearServiceForm();toggleServiceDetail();renderService();scrollTo(0,0)
+}
+function showConfiguration(){loadServiceProfile();$('home').classList.add('hidden');$('formPanel').classList.add('hidden');$('nextVisitPanel').classList.add('hidden');$('agendaPanel').classList.add('hidden');$('servicePanel').classList.add('hidden');$('serviceMonthPanel').classList.add('hidden');$('configPanel').classList.remove('hidden');scrollTo(0,0)}
+function goHome(){const pp=$('pastoreoPanel');if(pp)pp.classList.add('hidden');$('formPanel').classList.add('hidden');$('nextVisitPanel').classList.add('hidden');$('agendaPanel').classList.add('hidden');$('servicePanel').classList.add('hidden');$('configPanel').classList.add('hidden');$('serviceMonthPanel').classList.add('hidden');$('home').classList.remove('hidden');updateServiceHeader()}
+function toggleServiceDetail(){
+const isSagrado=$('serviceType').value==='Servicio sagrado';
+$('serviceDetailWrap').style.display=isSagrado?'block':'none';
+if(!isSagrado)$('serviceDetail').value='';
+}
+function saveService(){
+const type=$('serviceType').value,date=$('serviceDate').value,hoursRaw=$('serviceHours').value.trim(),hours=hoursRaw===''?0:Number(hoursRaw),editId=$('serviceEditId').value;
+const detail=($('serviceDetail').value||'').trim();
+if(!date||!Number.isFinite(hours)||hours<0){alert('Indica el día y un tiempo válido.');return}
+if(editId && hours===0){const idx=serviceRecords.findIndex(x=>String(x.id)===String(editId));if(idx>=0){serviceRecords.splice(idx,1);persistService();$('serviceMonthFilter').value=date.slice(0,7);clearServiceForm();renderService();renderServiceHomeSummary();return}}
+if(type==='Servicio sagrado'&&!detail){alert('Escribe qué tipo de servicio fue.');$('serviceDetail').focus();return}
+const publisherType=($('servicePublisherType').value||serviceProfile.publisherType||'').trim();const name=($('serviceName').value||serviceProfile.name||'').trim();const congregation=($('serviceCongregation').value||serviceProfile.congregation||'').trim();const rec={id:editId||String(Date.now())+'_'+Math.random().toString(36).slice(2,8),type,date,hours,detail,publisherType,name,congregation};
+const i=serviceRecords.findIndex(x=>String(x.id)===String(rec.id));if(i>=0)serviceRecords[i]=rec;else serviceRecords.push(rec);
+persistService();$('serviceMonthFilter').value=date.slice(0,7);clearServiceForm();renderService();renderServiceHomeSummary();alert('Registro guardado correctamente.')
+}
+function saveStudies(){
+  const date=$('studyDate').value;
+  const raw=$('studyCount').value.trim();
+  const count=raw===''?0:Number(raw);
+  if(!date||!Number.isInteger(count)||count<0){alert('Indica el día y una cantidad entera de estudios válida.');return}
+  if(count===0){alert('Escribe una cantidad mayor que 0 para guardar estudios.');return}
+  studyRecords.push({id:String(Date.now())+'_'+Math.random().toString(36).slice(2,8),date,count});
+  const studyData=JSON.stringify(studyRecords);try{localStorage.setItem(STUDY_BACKUP_KEY,studyData);localStorage.setItem(STUDY_KEY,studyData)}catch(e){try{localStorage.setItem(STUDY_KEY,studyData)}catch(err){console.error(err);alert('No se pudieron guardar los estudios. El almacenamiento del navegador puede estar lleno.');return}}
+  $('studyCount').value='';
+  renderService();
+  renderServiceHomeSummary();
+  alert('Estudios guardados correctamente.');
+}
+function renderServiceHomeSummary(){
+  const el=$('serviceHomeSummary');
+  if(!el)return;
+  const month=$('serviceMonthFilter')?.value||localMonthISO();
+  const all=[...serviceRecords.filter(r=>r.date&&r.date.slice(0,7)===month),...serviceRecords.filter(r=>!r.date&&r.month===month)];
+  const sagrado=all.filter(r=>r.type==='Servicio sagrado').reduce((a,r)=>a+Number(r.hours||0),0);
+  const horas=all.filter(r=>r.type==='Horas de servicio').reduce((a,r)=>a+Number(r.hours||0),0);
+  const total=sagrado+horas;
+  const studies=studyRecords.filter(r=>r.date&&r.date.slice(0,7)===month).reduce((a,r)=>a+Number(r.count||0),0);
+  const f=n=>Number(n||0).toLocaleString('es-MX',{maximumFractionDigits:2});
+  el.innerHTML=`<strong>${serviceMonthName(month)}</strong><br>Servicio sagrado: ${f(sagrado)} h · Horas de servicio: ${f(horas)} h<br><strong>Total: ${f(total)} h · Estudios: ${studies}</strong>`;
+}
+
+function updateServiceHeader(){renderServiceHomeSummary();const el=$('serviceHeaderProfile');if(!el)return;const p=serviceProfile||{};const parts=[p.publisherType,p.name,p.congregation].filter(Boolean);el.textContent=parts.length?parts.join(' · '):'Configura tus datos de servicio en ⚙️ Configuración';}
+function saveServiceProfile(){serviceProfile={publisherType:($('servicePublisherType').value||'').trim(),name:($('serviceName').value||'').trim(),congregation:($('serviceCongregation').value||'').trim()};localStorage.setItem(SERVICE_PROFILE_KEY,JSON.stringify(serviceProfile));updateServiceHeader();alert('Datos de mi servicio guardados.');}
+function loadServiceProfile(){const p=serviceProfile||{};if($('servicePublisherType'))$('servicePublisherType').value=p.publisherType||'';if($('serviceName'))$('serviceName').value=p.name||'';if($('serviceCongregation'))$('serviceCongregation').value=p.congregation||'';updateServiceHeader()}
+function clearServiceForm(){$('serviceEditId').value='';$('serviceType').value='Servicio sagrado';if(!$('serviceDate').value)$('serviceDate').value=localDateISO();$('serviceHours').value='';$('serviceDetail').value='';loadServiceProfile();toggleServiceDetail()}
+function editService(id){const r=serviceRecords.find(x=>String(x.id)===String(id));if(!r)return;if(!r.date){alert('Este registro es anterior al control diario. Puedes conservarlo, pero para editarlo como tiempo diario agrega un nuevo registro.');return}$('serviceEditId').value=r.id;$('serviceType').value=r.type||'Horas de servicio';loadServiceProfile();$('serviceDate').value=r.date;$('serviceHours').value=r.hours;$('serviceDetail').value=r.detail||'';toggleServiceDetail();scrollTo(0,0)}
+function persistService(){const data=JSON.stringify(serviceRecords);try{localStorage.setItem(SERVICE_BACKUP_KEY,data);localStorage.setItem(SERVICE_KEY,data)}catch(e){try{localStorage.setItem(SERVICE_KEY,data)}catch(err){console.error(err);alert('No se pudo guardar el servicio. El almacenamiento del navegador puede estar lleno.')}}}
+function serviceMonthName(m){if(!m)return '';const p=String(m).split('-');if(p.length<2)return esc(m);const d=new Date(+p[0],+p[1]-1,1);return isNaN(d.getTime())?esc(m):d.toLocaleDateString('es-MX',{month:'long',year:'numeric'})}
+function renderService(){
+  const box=$('serviceList'), sum=$('serviceSummary');
+  if(!box||!sum)return;
+  const month=$('serviceMonthFilter').value||localMonthISO();
+  const daily=serviceRecords.filter(r=>r.date&&r.date.slice(0,7)===month);
+  const legacy=serviceRecords.filter(r=>!r.date&&r.month===month);
+  const sagrado=[...daily,...legacy].filter(r=>r.type==='Servicio sagrado').reduce((a,r)=>a+Number(r.hours||0),0);
+  const horas=[...daily,...legacy].filter(r=>r.type==='Horas de servicio').reduce((a,r)=>a+Number(r.hours||0),0);
+  const total=sagrado+horas;
+  const studies=studyRecords.filter(r=>r.date&&r.date.slice(0,7)===month).reduce((a,r)=>a+Number(r.count||0),0);
+  const f=n=>Number(n||0).toLocaleString('es-MX',{maximumFractionDigits:2});
+  sum.innerHTML=`<div class="service-total"><strong>Servicio sagrado</strong><span>${f(sagrado)} h</span></div><div class="service-total"><strong>Horas de servicio</strong><span>${f(horas)} h</span></div><div class="service-total highlight" style="grid-column:1/-1"><strong>Total del mes</strong><span>${f(total)} horas</span></div>`;
+  const studyBox=$('studySummary');
+  if(studyBox){
+    const monthStudies=studyRecords.filter(r=>r.date&&r.date.slice(0,7)===month).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+    const studyRows=monthStudies.map(r=>`<div class="study-record"><div><strong>${esc(fmt(r.date))}</strong><span>${f(r.count)} estudio${Number(r.count)===1?'':'s'}</span></div><button class="btn danger small" type="button" data-study-action="delete" data-id="${esc(String(r.id))}">🗑️ Eliminar</button></div>`).join('');
+    studyBox.innerHTML=`<strong>Estudios del mes</strong><span class="study-month-total">${studies}</span>${studyRows?`<div class="study-records">${studyRows}</div>`:'<div class="empty study-empty">No hay estudios registrados este mes.</div>'}`;
+  }
+  const arr=[...daily].sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  const dailyHtml=arr.map(r=>{
+    const detail=r.type==='Servicio sagrado'&&r.detail?` · ${esc(r.detail)}`:'';
+    const profile=[r.publisherType,r.name,r.congregation].filter(Boolean).map(esc).join(' · ');
+    return `<div class="service-item"><div class="service-head"><span class="service-type">${esc(r.type)}${detail}</span><span class="service-month">${esc(fmt(r.date))}</span></div>${profile?`<div class="service-date">${profile}</div>`:''}<div class="service-hours">${f(r.hours)} horas</div><div class="service-actions"><button class="btn secondary small" type="button" data-service-action="edit" data-id="${esc(String(r.id))}">✏️ Editar</button></div></div>`;
+  }).join('');
+  const legacyHtml=legacy.map(r=>{
+    const detail=r.type==='Servicio sagrado'&&r.detail?` · ${esc(r.detail)}`:'';
+    const profile=[r.publisherType,r.name,r.congregation].filter(Boolean).map(esc).join(' · ');
+    return `<div class="service-item"><div class="service-head"><span class="service-type">${esc(r.type||'Horas de servicio')}${detail}</span><span class="service-month">${esc(serviceMonthName(r.month)||'Sin mes')}</span></div>${profile?`<div class="service-date">${profile}</div>`:''}<div class="service-hours">${f(r.hours)} horas</div></div>`;
+  }).join('');
+  box.innerHTML=`<div class="service-section-title">Registros diarios · ${serviceMonthName(month)}</div>${dailyHtml||'<div class="empty">Todavía no hay tiempos registrados para este mes.</div>'}${legacyHtml?`<div class="service-section-title">Registros mensuales anteriores</div>${legacyHtml}`:''}`;
+}
+function renderServiceMonth(){
+  renderServiceHomeSummary();
+  const month=$('serviceMonthFilter')?.value||localMonthISO();
+  const title=$('serviceMonthTitle');
+  const sum=$('serviceMonthSummary');
+  const studyBox=$('serviceMonthStudySummary');
+  if(!title||!sum||!studyBox)return;
+  const daily=serviceRecords.filter(r=>r.date&&r.date.slice(0,7)===month);
+  const legacy=serviceRecords.filter(r=>!r.date&&r.month===month);
+  const all=[...daily,...legacy];
+  const sagrado=all.filter(r=>r.type==='Servicio sagrado').reduce((a,r)=>a+Number(r.hours||0),0);
+  const horas=all.filter(r=>r.type==='Horas de servicio').reduce((a,r)=>a+Number(r.hours||0),0);
+  const total=sagrado+horas;
+  const studies=studyRecords.filter(r=>r.date&&r.date.slice(0,7)===month).reduce((a,r)=>a+Number(r.count||0),0);
+  const f=n=>Number(n||0).toLocaleString('es-MX',{maximumFractionDigits:2});
+  title.textContent='Totales de '+serviceMonthName(month);
+  sum.innerHTML=`<div class="service-total"><strong>Servicio sagrado</strong><span>${f(sagrado)} h</span></div><div class="service-total"><strong>Horas de servicio</strong><span>${f(horas)} h</span></div><div class="service-total highlight" style="grid-column:1/-1"><strong>Total del mes</strong><span>${f(total)} horas</span></div>`;
+  const monthStudies=studyRecords.filter(r=>r.date&&r.date.slice(0,7)===month).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  const studyRows=monthStudies.map(r=>`<div class="study-record"><div><strong>${esc(fmt(r.date))}</strong><span>${f(r.count)} estudio${Number(r.count)===1?'':'s'}</span></div><button class="btn danger small" type="button" data-study-action="delete" data-id="${esc(String(r.id))}">🗑️ Eliminar</button></div>`).join('');
+  studyBox.innerHTML=`<strong>Estudios del mes</strong><span class="study-month-total">${studies}</span>${studyRows?`<div class="study-records">${studyRows}</div>`:'<div class="empty study-empty">No hay estudios registrados este mes.</div>'}`;
+}
+
+function deleteStudy(id){
+  const key=String(id||'').trim();
+  if(!key)return;
+  try{
+    // Leer directamente desde localStorage para asegurar que trabajamos con los datos actuales.
+    let current=[];
+    const raw=localStorage.getItem(STUDY_KEY);
+    if(raw){
+      const parsed=JSON.parse(raw);
+      if(Array.isArray(parsed))current=parsed;
+    }
+    const next=current.filter(r=>String(r&&r.id||'')!==key);
+    if(next.length===current.length)return;
+    const studyData=JSON.stringify(next);
+    localStorage.setItem(STUDY_BACKUP_KEY,studyData);
+    localStorage.setItem(STUDY_KEY,studyData);
+    studyRecords=next;
+    renderService();
+    renderServiceMonth();
+    renderServiceHomeSummary();
+  }catch(err){
+    console.error(err);
+    alert('No se pudo eliminar el estudio.');
+  }
+}
+function handleStudyAction(e){
+  const btn=e.target.closest('[data-study-action]');
+  if(!btn)return;
+  e.preventDefault();
+  e.stopPropagation();
+  if(btn.getAttribute('data-study-action')==='delete') deleteStudy(btn.getAttribute('data-id'));
+}
+function handleServiceAction(e){
+  const btn=e.target.closest('[data-service-action]');
+  if(!btn)return;
+  e.preventDefault();
+  e.stopPropagation();
+  const action=btn.getAttribute('data-service-action');
+  const id=btn.getAttribute('data-id');
+  if(action==='edit') editService(id);
+}
+document.addEventListener('click',handleStudyAction);
+const serviceListElement=document.getElementById('serviceList');
+if(serviceListElement) serviceListElement.addEventListener('click',handleServiceAction);
+const serviceSaveButton=document.getElementById('serviceSaveButton');
+if(serviceSaveButton) serviceSaveButton.addEventListener('click',function(e){
+  e.preventDefault();
+  try{ saveService(); }catch(err){ console.error(err); alert('No se pudo guardar el registro. Verifica los datos e inténtalo de nuevo.'); }
+});
+const studySaveButton=document.getElementById('studySaveButton');
+if(studySaveButton) studySaveButton.addEventListener('click',function(e){
+  e.preventDefault();
+  try{ saveStudies(); }catch(err){ console.error(err); alert('No se pudieron guardar los estudios. Verifica los datos e inténtalo de nuevo.'); }
+});
+updateServiceHeader();
+function buildMonths(){
+let s=$('monthFilter'),now=localMonthISO(),ms=[...new Set(events.map(e=>e.date?.slice(0,7)).filter(Boolean))].sort().reverse();
+if(!ms.includes(now))ms.unshift(now);s.innerHTML='<option value="">Este mes</option>'+ms.map(m=>'<option value="'+m+'">'+monthName(m)+'</option>').join('')
+}
+function monthName(m){let p=m.split('-');return new Date(+p[0],+p[1]-1,1).toLocaleDateString('es-MX',{month:'long',year:'numeric'})}
+function allMonths(){$('monthFilter').value='*';renderAgenda()}
+function openElderMeetingArea(){
+  // No depender de que el registro tenga fecha para reconocer que ya existe.
+  // Así una reunión antigua/incompleta tampoco bloquea la entrada a su vista previa.
+  const hasMeetings=events.some(e=>String(e.type||'').trim()==='Reunión de ancianos');
+  if(hasMeetings){showElderMeetingPreview();return;}
+  openForm('Reunión de ancianos');
+}
+function showElderMeetingPreview(){
+  // Mostrar siempre el contenedor correcto antes de iniciar cualquier lectura asíncrona.
+  ['home','agendaPanel','servicePanel','configPanel','serviceMonthPanel','nextVisitPanel'].forEach(id=>{const el=$(id);if(el)el.classList.add('hidden')});
+  const panel=$('formPanel'),form=$('elderMeetingForm'),preview=$('elderMeetingPreviewScreen');
+  if(panel)panel.classList.remove('hidden');
+  if(form)form.classList.add('hidden');
+  if(preview)preview.classList.remove('hidden');
+  scrollTo(0,0);
+  renderNextElderMeetingPreview().catch(err=>{
+    console.error('No se pudo actualizar la vista previa de reunión de ancianos:',err);
+    const details=$('nextElderMeetingDetails');
+    if(details)details.innerHTML='<div class="meeting-detail">No se pudo cargar la vista previa. Tus reuniones siguen guardadas. Vuelve a entrar para intentarlo otra vez.</div>';
+  });
+}
+let elderPreviewRenderToken=0;
+async function renderNextElderMeetingPreview(){
+ const renderToken=++elderPreviewRenderToken;
+ // Mantener TODAS las reuniones en el selector, incluso si alguna tiene
+ // la fecha vacía o incompleta, para que pueda encontrarse y corregirse.
+ const meetings=events.filter(e=>String(e.type||'').trim()==='Reunión de ancianos').sort((a,b)=>{
+   const ad=/^\d{4}-\d{2}-\d{2}$/.test(String(a.date||'')),bd=/^\d{4}-\d{2}-\d{2}$/.test(String(b.date||''));
+   if(ad!==bd)return ad?-1:1;
+   return ((a.date||'')+'T'+(a.time||'00:00')).localeCompare((b.date||'')+'T'+(b.time||'00:00'));
+ });
+ const datedMeetings=meetings.filter(e=>{
+   const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(e.date||''));
+   if(!m)return false;
+   const y=Number(m[1]),mo=Number(m[2]),d=Number(m[3]);
+   const check=new Date(y,mo-1,d);
+   return check.getFullYear()===y&&check.getMonth()===mo-1&&check.getDate()===d;
+ });
+ const now=new Date();
+ // Comparar fecha y hora completas en hora local.
+ // Si no se indicó hora, la reunión cuenta como pendiente hasta terminar ese día.
+ const upcoming=datedMeetings.filter(e=>{
+   const dateParts=String(e.date||'').split('-').map(Number);
+   const [year,month,day]=dateParts;
+   if(!e.time){
+     const endOfDay=new Date(year,month-1,day,23,59,59,999);
+     return endOfDay.getTime()>=now.getTime();
+   }
+   const timeParts=String(e.time).split(':').map(Number);
+   const hour=timeParts[0],minute=timeParts[1]??0;
+   if(!Number.isFinite(hour)||!Number.isFinite(minute)||hour<0||hour>23||minute<0||minute>59)return true;
+   const scheduled=new Date(year,month-1,day,hour,minute,0,0);
+   return scheduled.getTime()>=now.getTime();
+ });
+ const next=upcoming[0]||null;
+ const picker=$('elderMeetingPicker');
+ if(picker){const previous=picker.value;picker.innerHTML=meetings.length?meetings.map(e=>'<option value="'+esc(e.id)+'">'+esc(fmt(e.date)+(e.time?' · '+e.time:'')+(e.speaker?' — '+e.speaker:'')+(e.place?' · '+e.place:''))+'</option>').join(''):'<option value="">No hay reuniones registradas</option>';if(meetings.some(e=>String(e.id)===previous))picker.value=previous;else if(next)picker.value=String(next.id);}
+ const dateEl=$('nextElderMeetingDate'),details=$('nextElderMeetingDetails'),title=document.querySelector('#nextElderMeetingPreview .next-meeting-title');
+ if(title)title.textContent=next?'📅 Próxima reunión de ancianos':'📅 Reuniones de ancianos';
+ if(!next){if(dateEl)dateEl.textContent='';const lastDated=datedMeetings[datedMeetings.length-1];if(details)details.innerHTML=lastDated?'<div class="meeting-detail">No hay reuniones futuras. La última reunión con fecha válida fue el '+esc(fmt(lastDated.date))+'. Las reuniones anteriores siguen guardadas.</div>':(meetings.length?'<div class="meeting-detail">Hay reuniones guardadas, pero ninguna tiene una fecha válida para mostrarla como próxima. Selecciona una reunión en la lista para editarla y corregir la fecha.</div>':'<div class="meeting-detail">Todavía no hay reuniones de ancianos registradas. Crea una reunión para verla aquí.</div>');return;}
+ if(dateEl)dateEl.textContent=fmt(next.date)+(next.time?' · '+esc(next.time):'');
+ if(details){
+  let html='';
+  const fields=[['Nombre del discursante',next.speaker],['Congregación',next.congregation],['Tema o discurso',next.speech],['Lugar',next.place],['Asignación',next.assignment],['Tipo / detalle',next.extra],['Notas',next.notes]];
+  fields.forEach(([label,value])=>{if(value)html+='<div class="meeting-detail"><strong>'+label+':</strong><div>'+esc(value).replace(/\n/g,'<br>')+'</div></div>';});
+  if(next.reminderAt)html+='<div class="meeting-detail">🔔 <strong>Recordatorio:</strong> '+esc(next.reminderPreset==='none'?'Sin recordatorio':fmtDateTime(next.reminderAt))+'</div>';
+  let files=[];
+  try{const storedFiles=await elderFilesGet(next.id);if(Array.isArray(storedFiles)&&storedFiles.length)files=storedFiles;}catch(fileErr){console.warn('No se pudieron cargar los adjuntos para la vista previa:',fileErr)}
+  // Si otra actualización empezó mientras se leían los adjuntos, descartar
+  // este resultado antiguo para que no sobrescriba la vista más reciente.
+  if(renderToken!==elderPreviewRenderToken)return;
+  if(!files.length&&Array.isArray(next.elderFiles))files=next.elderFiles.filter(f=>f&&f.data);
+  if(files.length){html+='<h3 style="margin:20px 0 8px;color:#244b83">📎 Material de la reunión ('+files.length+')</h3><div class="meeting-materials">';
+   files.forEach((f,i)=>{const typ=String(f.type||'').toLowerCase(),name=esc(f.name||('Archivo '+(i+1))),src=f.data||'';html+='<div class="meeting-file"><div class="meeting-file-name">📎 '+name+'</div>';
+    if(typ.startsWith('image/')&&src)html+='<img src="'+esc(src)+'" alt="'+name+'" loading="eager">';
+    else if((typ==='application/pdf'||/\.pdf$/i.test(f.name||''))&&src)html+='<iframe src="'+esc(src)+'#toolbar=1&navpanes=0&view=FitH" title="'+name+'" loading="lazy"></iframe>';
+    else if(!src)html+='<div class="meeting-detail">El archivo está registrado, pero su contenido no está disponible en el almacenamiento. Vuelve a adjuntarlo para verlo.</div>';
+    else html+='<div class="meta">Vista previa no disponible para este tipo de archivo.</div>';
+    html+='<div class="actions" style="justify-content:flex-start"><button type="button" class="btn secondary small" data-meeting-id="'+esc(next.id)+'" data-file-index="'+i+'" onclick="openElderPreviewFile(this.dataset.meetingId,Number(this.dataset.fileIndex))">Ver / abrir</button></div></div>';});
+   html+='</div>';
+  }else if(Array.isArray(next.elderFiles)&&next.elderFiles.length)html+='<div class="meeting-detail">📎 Hay '+next.elderFiles.length+' archivo(s) registrado(s), pero no se pudieron recuperar sus contenidos. No elimines la reunión; revisaremos la recuperación de los archivos.</div>';
+  else html+='<div class="meeting-detail">📎 No hay archivos adjuntos en esta reunión.</div>';
+  if(renderToken!==elderPreviewRenderToken)return;
+  details.innerHTML=html;
+ }
+}
+async function openElderPreviewFile(id,index){const e=events.find(x=>String(x.id)===String(id)&&x.type==='Reunión de ancianos');let f=e&&Array.isArray(e.elderFiles)?e.elderFiles[index]:null;try{const stored=await elderFilesGet(id);if(stored[index])f=stored[index];}catch(err){}if(!f||!f.data)return;try{const parts=String(f.data).split(',');if(parts.length<2)throw new Error('Archivo inválido');const mime=f.type||parts[0].match(/data:([^;]+)/)?.[1]||'application/octet-stream';const raw=atob(parts.slice(1).join(','));const bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);const url=URL.createObjectURL(new Blob([bytes],{type:mime}));const w=window.open(url,'_blank');if(!w){URL.revokeObjectURL(url);alert('Permite ventanas emergentes para abrir el archivo.');return;}setTimeout(()=>URL.revokeObjectURL(url),120000);}catch(err){console.error(err);alert('No se pudo abrir el archivo adjunto.');}}
+function editSelectedElderMeeting(){const picker=$('elderMeetingPicker');const id=picker?.value;if(!id){alert('Selecciona una reunión de ancianos para editar.');return;}openForm('Reunión de ancianos',id);}
+function renderAgenda(){
+let f=$('monthFilter').value,arr=events.filter(e=>f==='*'||(e.date||'').startsWith(f||localMonthISO())).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
+$('agendaList').innerHTML=arr.length?arr.map(e=>'<div class="item"><div class="itemhead"><span class="badge">'+(icons[e.type]||'📌')+' '+esc(e.type)+'</span><span class="date">'+fmt(e.date)+(e.time?' · '+esc(e.time):'')+'</span></div>'+
+(e.type==='Próxima visita'&&e.nextVisit?line(e.speaker)+line(e.nextVisit.weekSpeech?'📄 Entre semana: '+e.nextVisit.weekSpeech:'')+line(e.nextVisit.weekendSpeech?'📄 Fin de semana: '+e.nextVisit.weekendSpeech:''):e.type==='Visita de pastoreo'?line('Visitar a: '+(e.pastoral?.visited||''))+line('Primer hermano: '+(e.pastoral?.role1||'Sin tipo seleccionado')+(e.pastoral?.name1?' — '+e.pastoral.name1:''))+line('Segundo hermano: '+(e.pastoral?.role2||'Sin tipo seleccionado')+(e.pastoral?.name2?' — '+e.pastoral.name2:''))+line('Lugar: '+(e.place||''))+line(e.pastoral?.nextDate?'Visita próxima agendada: '+fmt(e.pastoral.nextDate)+(e.pastoral.nextTime?' · '+e.pastoral.nextTime:'')+(e.pastoral.nextPlace?' · '+e.pastoral.nextPlace:''):''):line(e.speech)+line(e.speaker)+line(e.congregation)+line(e.place)+line(e.assignment)+line(e.extra))+(e.dateEnd?'<div class="meta">📅 Hasta: '+fmt(e.dateEnd)+'</div>':'')+(e.reminderAt?'<div class="meta">🔔 Recordatorio: '+fmtDateTime(e.reminderAt)+'</div>':'')+(e.notes?'<div class="notes">'+esc(e.notes)+'</div>':'')+
+'<div class="itemactions"><button class="btn secondary small" onclick="openForm(\''+esc(e.type)+'\',\''+esc(e.id)+'\')">✏️ Editar</button><button class="btn danger small" onclick="del(\''+esc(e.id)+'\')">🗑️ Eliminar</button></div></div>').join(''):'<div class="empty">No hay actividades registradas.</div>'
+}
+function line(v){return v?'<div class="meta">'+esc(v)+'</div>':''}
+function fmt(s){if(!s)return '';let p=String(s).split('-');if(p.length<3)return esc(s);const d=new Date(+p[0],+p[1]-1,+p[2]);return isNaN(d.getTime())?esc(s):d.toLocaleDateString('es-MX',{day:'2-digit',month:'short',year:'numeric'})}
+function formatFileSize(bytes){const n=Number(bytes)||0;if(n<1024)return n+' B';if(n<1024*1024)return (n/1024).toFixed(1)+' KB';return (n/(1024*1024)).toFixed(1)+' MB'}
+function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function setReminderPreset(){const p=$('reminderPreset').value,dt=$('reminderDateTime');dt.disabled=p!=='custom';if(p==='custom'){$('reminderHint').textContent='Elige la fecha y hora exactas del recordatorio.';return}if(p==='none'){$('reminderHint').textContent='No recibirás recordatorio para este evento.';dt.value='';return}const at=calculateReminderAt(p);dt.value=at;dt.disabled=true;$('reminderHint').textContent='Se avisará antes del evento según la opción elegida.'}
+function calculateReminderAt(p){if(p==='none')return '';const d=new Date(($('date').value||localDateISO())+'T'+($('time').value||'09:00'));if(isNaN(d))return '';if(p==='1d')d.setDate(d.getDate()-1);if(p==='2d')d.setDate(d.getDate()-2);if(p==='1w')d.setDate(d.getDate()-7);return localDateTimeValue(d)}
+function localDateTimeValue(d){const z=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+'T'+z(d.getHours())+':'+z(d.getMinutes())}
+function fmtDateTime(s){try{return new Date(s).toLocaleString('es-MX',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}catch{return s}}
+async function enableNotifications(){if(!('Notification' in window))return false;if(Notification.permission==='granted')return true;return (await Notification.requestPermission())==='granted'}
+async function checkReminders(){const now=Date.now();let changed=false;for(const e of events){if(!e.reminderAt||e.reminderSent)continue;const t=new Date(e.reminderAt).getTime();if(t<=now){if(await enableNotifications()){new Notification('📅 Mi Agenda',{body:(e.type||'Evento')+' — '+fmt(e.date)+(e.time?' a las '+e.time:'')});}else{alert('🔔 Recordatorio: '+e.type+' — '+fmt(e.date)+(e.time?' a las '+e.time:''));}e.reminderSent=true;changed=true}}if(changed)save()}
+setInterval(checkReminders,30000);setInterval(()=>{const p=$('elderMeetingPreviewScreen');if(p&&!p.classList.contains('hidden'))renderNextElderMeetingPreview()},15000);document.addEventListener('visibilitychange',()=>{if(!document.hidden){checkReminders();const p=$('elderMeetingPreviewScreen');if(p&&!p.classList.contains('hidden'))renderNextElderMeetingPreview()}});
+async function del(id){if(confirm('¿Eliminar esta actividad?')){events=events.filter(e=>e.id!==id);save();try{await nvDeleteMedia(id)}catch(e){}renderAgenda()}}
+</script>
+<script>if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{});}document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target&&e.target.id==='meetingLibrarySearchQuery'){e.preventDefault();meetingLibrarySearch();}});
+</script>
+
+
+<script>
+(function(){
+  const STORE='miAgendaPersonalEntries_v1';
+  let entries=[];
+  try{entries=JSON.parse(localStorage.getItem(STORE)||'[]');if(!Array.isArray(entries))entries=[];}catch(e){entries=[];}
+  const el=id=>document.getElementById(id);
+  const escP=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  function persist(){try{localStorage.setItem(STORE,JSON.stringify(entries));return true}catch(e){alert('No se pudieron guardar los asuntos. El almacenamiento del navegador puede estar lleno.');return false}}
+  window.enterMainAgendaApp=function(){renderMainAgendaPreview();el('agendaChooser').style.display='none';el('mainAgendaPreviewScreen').style.display='flex';document.querySelector('.app').style.display='none';window.scrollTo(0,0)};
+  window.backFromMainAgendaPreview=function(){el('mainAgendaPreviewScreen').style.display='none';el('agendaChooser').style.display='flex';document.querySelector('.app').style.display='none';window.scrollTo(0,0)};
+  window.enterMainAgendaAppFromPreview=function(){el('mainAgendaPreviewScreen').style.display='none';el('agendaChooser').style.display='none';document.querySelector('.app').style.display='block';['personalAgendaPanel','formPanel','nextVisitPanel','agendaPanel','servicePanel','configPanel','serviceMonthPanel','pastoreoPanel'].forEach(id=>{const n=el(id);if(n)n.classList.add('hidden')});el('home').classList.remove('hidden');window.scrollTo(0,0)};
+  window.renderMainAgendaPreview=function(){const root=el('mainAgendaPreviewList');if(!root)return;let list=[];try{list=Array.isArray(events)?events.slice():[]}catch(e){}list.sort((a,b)=>String(a.date||'').localeCompare(String(b.date||''))||String(a.time||'').localeCompare(String(b.time||'')));if(!list.length){root.innerHTML='<div style="padding:18px;border-radius:14px;background:#f4f7fb;color:#6b7890;text-align:center">Todavía no hay actividades guardadas en Ver Agenda.</div>';return}root.innerHTML=list.map(e=>{const escText=v=>String(v||'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[c]));let details=[];if(e.speech)details.push(e.speech);if(e.speaker)details.push(e.speaker);if(e.congregation)details.push(e.congregation);if(e.place)details.push(e.place);if(e.assignment)details.push(e.assignment);if(e.extra)details.push(e.extra);if(e.type==='Próxima visita'&&e.nextVisit){if(e.nextVisit.weekSpeech)details.push('Entre semana: '+e.nextVisit.weekSpeech);if(e.nextVisit.weekendSpeech)details.push('Fin de semana: '+e.nextVisit.weekendSpeech)}if(e.type==='Visita de pastoreo'&&e.pastoral&&e.pastoral.visited)details.push('Visitar a: '+e.pastoral.visited);return '<article style="padding:14px;margin:10px 0;border:1px solid #dce7f5;border-radius:15px;background:#fff"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><strong style="color:#17345f">'+escText(e.type||'Actividad')+'</strong><span style="white-space:nowrap;color:#175bd7;font-size:13px">'+escText(typeof fmt==='function'?fmt(e.date):e.date||'')+(e.time?' · '+escText(e.time):'')+'</span></div>'+details.map(d=>'<div style="margin-top:5px;color:#5d6d82">'+escText(d)+'</div>').join('')+(e.notes?'<div style="margin-top:7px;color:#5d6d82">'+escText(e.notes)+'</div>':'')+'</article>'}).join('')};
+  window.enterPersonalAgendaApp=function(){el('agendaChooser').style.display='none';document.querySelector('.app').style.display='block';['home','formPanel','nextVisitPanel','agendaPanel','servicePanel','configPanel','serviceMonthPanel','pastoreoPanel'].forEach(id=>{const n=el(id);if(n)n.classList.add('hidden')});el('personalAgendaPanel').classList.remove('hidden');renderPersonalPreviews();resetPersonalAgendaForm();el('personalAgendaFormCard').classList.add('hidden');el('personalAgendaPreviewCard').classList.remove('hidden');window.scrollTo(0,0)};
+  window.openPersonalAgenda=function(){['home','formPanel','nextVisitPanel','agendaPanel','servicePanel','configPanel','serviceMonthPanel','pastoreoPanel'].forEach(id=>{const n=el(id);if(n)n.classList.add('hidden')});el('personalAgendaPanel').classList.remove('hidden');renderPersonalPreviews();resetPersonalAgendaForm();el('personalAgendaFormCard').classList.add('hidden');el('personalAgendaPreviewCard').classList.remove('hidden');window.scrollTo(0,0)};
+  window.closePersonalAgenda=function(){el('personalAgendaPanel').classList.add('hidden');if(typeof goHome==='function')goHome();else el('home').classList.remove('hidden')};
+  window.returnToAgendaChooser=function(){['personalAgendaPanel','home','formPanel','nextVisitPanel','agendaPanel','servicePanel','configPanel','serviceMonthPanel','pastoreoPanel'].forEach(id=>{const n=el(id);if(n)n.classList.add('hidden')});const app=document.querySelector('.app');if(app)app.style.display='none';el('agendaChooser').style.display='flex';window.scrollTo(0,0)};
+  window.addPersonalCustomField=function(label='',value=''){
+    const wrap=el('personalCustomFields'),row=document.createElement('div');row.className='personal-custom-row';
+    const fields=document.createElement('div');fields.style.display='grid';fields.style.gridTemplateColumns='1fr';fields.style.gap='6px';
+    const name=document.createElement('input');name.type='text';name.className='personal-custom-name';name.placeholder='Nombre del campo';name.value=label;
+    const val=document.createElement('input');val.type='text';val.className='personal-custom-value';val.placeholder='Espacio para editar';val.value=value;
+    fields.append(name,val);const del=document.createElement('button');del.type='button';del.className='btn danger small';del.textContent='✕';del.title='Quitar campo';del.onclick=()=>row.remove();row.append(fields,del);wrap.appendChild(row);
+  };
+  function getCustom(){return Array.from(el('personalCustomFields').querySelectorAll('.personal-custom-row')).map(row=>({label:row.querySelector('.personal-custom-name').value.trim(),value:row.querySelector('.personal-custom-value').value.trim()})).filter(x=>x.label)}
+  function readForm(){return {subject:el('personalSubject').value.trim(),name:el('personalName').value.trim(),address:el('personalAddress').value.trim(),phone:el('personalPhone').value.trim(),dateTime:el('personalDateTime').value,custom:getCustom()}}
+  function fillForm(e){el('personalAgendaEditId').value=e.id;el('personalSubject').value=e.subject||'';el('personalName').value=e.name||'';el('personalAddress').value=e.address||'';el('personalPhone').value=e.phone||'';el('personalDateTime').value=e.dateTime||'';el('personalCustomFields').innerHTML='';(e.custom||[]).forEach(f=>addPersonalCustomField(f.label,f.value));el('personalFormHeading').textContent='Editar asunto';el('personalAgendaStatus').textContent='Edita los datos y pulsa Guardar para actualizar la ficha.';el('personalAgendaFormCard').scrollIntoView({behavior:'smooth',block:'start'})}
+  window.addNewPersonalAgendaEntry=function(){resetPersonalAgendaForm();el('personalAgendaPreviewCard').classList.add('hidden');el('personalAgendaFormCard').classList.remove('hidden');window.scrollTo(0,0)};
+  window.resetPersonalAgendaForm=function(){el('personalAgendaEditId').value='';['personalSubject','personalName','personalAddress','personalPhone','personalDateTime'].forEach(id=>el(id).value='');el('personalCustomFields').innerHTML='';el('personalFormHeading').textContent='Nuevo asunto';el('personalAgendaStatus').textContent='';};
+  window.savePersonalAgendaEntry=function(){const data=readForm(),id=el('personalAgendaEditId').value;if(!data.subject&&!data.name&&!data.address&&!data.phone&&!data.dateTime&&!data.custom.length){alert('Anota al menos un dato antes de guardar.');return}if(id){const i=entries.findIndex(x=>x.id===id);if(i>=0)entries[i]={...entries[i],...data};else entries.push({...data,id:String(Date.now())})}else entries.push({...data,id:String(Date.now())+'_'+Math.random().toString(36).slice(2,7)});if(!persist())return;renderPersonalPreviews();resetPersonalAgendaForm();el('personalAgendaFormCard').classList.add('hidden');el('personalAgendaPreviewCard').classList.remove('hidden');el('personalAgendaStatus').textContent='Guardado únicamente en la vista previa de Agenda personal. No se agrega a Ver agenda.';};
+  window.deletePersonalAgendaEntry=function(){const id=el('personalAgendaEditId').value;if(!id){if(confirm('¿Limpiar el formulario actual?'))resetPersonalAgendaForm();return}if(!confirm('¿Eliminar este asunto guardado?'))return;entries=entries.filter(x=>x.id!==id);if(!persist())return;renderPersonalPreviews();resetPersonalAgendaForm();el('personalAgendaFormCard').classList.add('hidden');el('personalAgendaPreviewCard').classList.remove('hidden');el('personalAgendaStatus').textContent='Asunto eliminado.'};
+  window.editPersonalAgendaEntry=function(id){const e=entries.find(x=>x.id===id);if(e){el('personalAgendaPreviewCard').classList.add('hidden');el('personalAgendaFormCard').classList.remove('hidden');fillForm(e)}};
+  window.removePersonalAgendaEntry=function(id){if(!confirm('¿Eliminar este asunto de la agenda personal?'))return;entries=entries.filter(x=>x.id!==id);if(persist())renderPersonalPreviews()};
+  window.renderPersonalPreviews=function(){const root=el('personalAgendaPreviews');if(!root)return;if(!entries.length){root.innerHTML='<div class="personal-empty">Todavía no hay asuntos guardados.</div>';return}root.innerHTML=entries.slice().reverse().map(e=>{let rows='';const line=(label,value)=>value?'<div class="personal-preview-line"><strong>'+escP(label)+':</strong> '+escP(value).replace(/\n/g,'<br>')+'</div>':'';rows+=line('Asunto',e.subject)+line('Nombre',e.name)+line('Dirección',e.address)+line('Teléfono',e.phone);if(e.dateTime){let d=e.dateTime;try{d=new Date(e.dateTime).toLocaleString('es-MX',{dateStyle:'medium',timeStyle:'short'})}catch(err){}rows+=line('Fecha y hora',d)}(e.custom||[]).forEach(f=>rows+=line(f.label,f.value));return '<article class="personal-preview"><h3>📔 '+escP(e.subject||'Asunto personal')+'</h3>'+rows+'<div class="personal-actions"><button type="button" class="btn secondary small" onclick="editPersonalAgendaEntry(\''+escP(e.id)+'\')">✏️ Editar</button><button type="button" class="btn danger small" onclick="removePersonalAgendaEntry(\''+escP(e.id)+'\')">🗑️ Eliminar</button></div></article>'}).join('')};
+  renderPersonalPreviews();
+})();
+</script>
+
+<div id="nvAgendaModal" class="nv-agenda-modal" style="display:none" onclick="if(event.target===this)closeNextVisitAgenda()"><div class="nv-agenda-card"><div class="nv-agenda-head"><strong>📋 Agenda de la visita</strong><button type="button" class="btn secondary small" onclick="closeNextVisitAgenda()">✕ Cerrar</button></div><div id="nvAgendaBody" class="nv-agenda-body"></div></div></div>
+</body>
+</html>
