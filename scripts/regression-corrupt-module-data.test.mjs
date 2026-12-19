@@ -77,3 +77,29 @@ test('Literatura mantiene bloqueados los cambios de campos y acciones destructiv
   assert.match(literature, /document\.addEventListener\('click',async e=>\{if\(rowsLoadError\)return/);
   assert.match(literature, /document\.addEventListener\('pointerdown',e=>\{if\(rowsLoadError\)return/);
 });
+
+test('Mi Organizador conserva adjuntos si falla la persistencia de la eliminación', () => {
+  assert.match(html, /const rowsBeforeDelete=rows;rows=rows\.filter\(r=>r\.id!==id\);if\(!persist\(\)\)\{rows=rowsBeforeDelete/);
+  assert.doesNotMatch(html, /await fileDel\(id\);rows=rows\.filter/);
+});
+test('Literatura tiene una sola ruta de eliminación y conserva datos si falla el guardado', () => {
+  assert.equal((literature.match(/data-lit-delete/g)||[]).length >= 1, true);
+  assert.doesNotMatch(literature, /addEventListener\('pointerdown',e=>\{if\(rowsLoadError\)return;const del/);
+  assert.doesNotMatch(literature, /addEventListener\('click',async e=>\{if\(rowsLoadError\)return;const del/);
+  assert.match(literature, /const rowsBeforeDelete=rows;const previousSelectedId=selectedId;rows=rows\.filter/);
+});
+test('El guardado principal nunca elimina la copia de seguridad anterior', () => {
+  const saveStart=html.indexOf('function save(){const data=JSON.stringify(events);');
+  const saveEnd=html.indexOf('\nlet pastoreoFormCount=', saveStart);
+  const saveBody=html.slice(saveStart,saveEnd);
+  assert.doesNotMatch(saveBody, /localStorage\.removeItem\(BACKUP_KEY\)/);
+  assert.match(saveBody, /localStorage\.setItem\(KEY,data\)/);
+});
+test('Próxima visita confirma los adjuntos antes de publicar el registro principal', () => {
+  const start=html.indexOf('async function saveNextVisit(){');
+  const end=html.indexOf('\nasync function ensureJsPDF()', start);
+  const body=html.slice(start,end);
+  assert.ok(body.indexOf('for(const slot of NV_MEDIA_SLOTS)') < body.indexOf('const idx=events.findIndex'));
+  assert.ok(body.indexOf('if(attachmentErrors.length)') < body.indexOf('const idx=events.findIndex'));
+  assert.match(body, /if\(!save\(\)\)\{events=eventsBeforeSave;return/);
+});
