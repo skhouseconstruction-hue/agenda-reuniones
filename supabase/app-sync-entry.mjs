@@ -6,6 +6,7 @@ import { createAttachmentStorage } from './attachments.mjs';
 import { createAttachmentSync } from './attachment-sync.mjs';
 import { partitionAgendaEvents, appendModuleRecordsPreservingOrder } from './event-module-mapper.mjs';
 import { createAutomaticSync } from './automatic-sync.mjs';
+import { mountThreeWayPilot } from './three-way-pilot.mjs';
 
 const client = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
@@ -96,6 +97,7 @@ async function initialize() {
   }
   const organization = active[0].organizations;
   const adapter = createAgendaSyncAdapter({ client, organizationId: active[0].organization_id });
+  await mountThreeWayPilot({ adapter, organizationId: active[0].organization_id, bridge: window.agendaSyncBridge });
   const attachmentStorage = createAttachmentStorage({ client, organizationId: active[0].organization_id });
   attachmentSync = createAttachmentSync({ storage: attachmentStorage, bridge: window.agendaSyncBridge });
   const cleanup = await window.agendaSyncBridge.clearConfirmedOrganizerTests([
