@@ -1,0 +1,162 @@
+import { createSyncBaselineStore, createIndexedDbSyncBaselineStorage } from './sync-baseline.mjs';
+import { createLocalRecordAdapters } from './local-record-adapters.mjs';
+import { createThreeWaySync } from './three-way-sync.mjs';
+
+const MODULES = [
+  ['agenda', 'Agenda'],
+  ['next_visit', 'Próxima visita'],
+  ['mi_organizer', 'Mi Organizador']
+];
+
+/**
+ * Opt-in pilot diagnostics. It is intentionally separate from normal sync:
+ * no timers, no automatic reconciliation, and no delete/apply button.
+ */
+export async function mountThreeWayPilot({ adapter, organizationId, bridge }) {
+  if (new URLSearchParams(window.location.search).get('threeWayPilot') !== '1') return null;
+  const host = document.querySelector('#configPanel');
+  if (!host) throw new Error('No se encontró Configuración para mostrar la prueba de sincronización.');
+
+  const root = document.createElement('section');
+  root.id = 'threeWayPilot';
+  root.style.cssText = 'margin:14px 0;padding:15px;border:1px solid #d8e2ee;border-radius:16px;background:#fff;box-shadow:0 4px 14px #17203310';
+  root.innerHTML = `
+    <h3 style="margin:0 0 6px;color:#17345f">🧪 Prueba controlada entre dispositivos</h3>
+    <p style="margin:5px 0 10px;color:#66758a;font-size:13px;line-height:1.45">
+      Diagnóstico independiente para Agenda, Próxima visita y Mi Organizador.
+      No sincroniza automáticamente, no modifica registros y no elimina información.
+      Primero verifica que la migración de eliminaciones esté disponible.
+    </p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button id="threeWayCheck" type="button" style="border:0;border-radius:9px;padding:10px 13px;background:#174f91;color:#fff;font-weight:700">Comprobar preparación</button>
+      <button id="threeWayPreview" type="button" disabled style="border:0;border-radius:9px;padding:10px 13px;background:#365d48;color:#fff;font-weight:700">Revisar diferencias</button>
+    </div>
+    <div id="threeWayStatus" role="status" style="margin-top:10px;padding:10px;border-radius:9px;background:#f3f6fb;font-size:13px;white-space:pre-wrap">Modo de prueba desactivado hasta que solicites esta dirección especial.</div>
+    <div id="threeWayModules" style="display:grid;gap:9px;margin-top:10px"></div>
+    <p style="margin:10px 0 0;color:#7b8796;font-size:12px">La aplicación no aplicará cambios en esta etapa. Las eliminaciones permanecen bloqueadas hasta completar y probar el ciclo de adjuntos y recuperación.</p>
+  `;
+  const existing = host.querySelector('#agendaCloudSync');
+  if (existing?.parentNode) existing.parentNode.insertBefore(root, existing.nextSibling);
+  else host.append(root);
+
+  const status = root.querySelector('#threeWayStatus');
+  const modulesHost = root.querySelector('#threeWayModules');
+  const checkButton = root.querySelector('#threeWayCheck');
+  const previewButton = root.querySelector('#threeWayPreview');
+  let coordinator = null;
+  let checking = false;
+
+  function say(message) { status.textContent = message; }
+  function renderModuleState(key, label, baseline) {
+    const card = document.createElement('div');
+    card.style.cssText = 'padding:11px;border:1px solid #e1e8f0;border-radius:11px';
+    const title = document.createElement('strong');
+    title.textContent = label;
+    title.style.cssText = 'display:block;color:#17345f;margin-bottom:5px';
+    const detail = document.createElement('div');
+    detail.style.cssText = 'font-size:13px;color:#66758a;margin-bottom:8px';
+    detail.textContent = baseline
+      ? 'Referencia local verificada · revisión ' + baseline.revision + ' · ' + baseline.records.length + ' registros'
+      : 'Todavía no existe una referencia común en este dispositivo.';
+    card.append(title, detail);
+    if (!baseline) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = 'Establecer referencia segura';
+      button.style.cssText = 'border:0;border-radius:8px;padding:8px 10px;background:#edf2f8;color:#24476c;font-weight:700';
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        say('Comparando ' + label + ' en este dispositivo y en la nube. No se combinarán datos diferentes…');
+        try {
+          const result = await coordinator.initializeBaseline(key);
+          detail.textContent = 'Referencia verificada · revisión ' + result.revision + ' · ' + result.records + ' registros';
+          button.remove();
+          say(label + ': referencia inicial guardada en este dispositivo. Repite la comprobación en el otro dispositivo con los mismos datos.');
+        } catch (error) {
+          button.disabled = false;
+          say(label + ': no se estableció la referencia. ' + String(error?.message || error) +
+            ' No se modificaron registros de Agenda ni de la nube.');
+        }
+      });
+      card.append(button);
+    }
+    modulesHost.append(card);
+  }
+
+  checkButton.addEventListener('click', async () => {
+    if (checking) return;
+    checking = true;
+    checkButton.disabled = true;
+    previewButton.disabled = true;
+    modulesHost.replaceChildren();
+    coordinator = null;
+    say('Comprobando que las tres tablas de eliminaciones se puedan consultar…');
+    try {
+      // This read-only probe confirms the tombstone migration is present and
+      // the account can read its own organization-scoped rows.
+      for (const [key, label] of MODULES) {
+        await adapter.pullTombstones(key, { limit: 1000 });
+        await adapter.pullModule(key, { limit: 1000 });
+        say('Estructura disponible: ' + label + '.');
+      }
+      const local = createLocalRecordAdapters({ bridge });
+      const baselineStore = createSyncBaselineStore({
+        storage: createIndexedDbSyncBaselineStorage()
+      });
+      coordinator = createThreeWaySync({
+        adapter,
+        moduleKeys: MODULES.map(([key]) => key),
+        baselineStore,
+        organizationId,
+        readLocal: local.readLocal,
+        writeLocalRecord: local.writeLocalRecord,
+        removeLocalRecord: local.removeLocalRecord,
+        backupLocal: local.backupLocal,
+        tombstonesEnabled: true,
+        allowDeletes: false
+      });
+      for (const [key, label] of MODULES) {
+        const baseline = await baselineStore.load(organizationId, key);
+        renderModuleState(key, label, baseline);
+      }
+      previewButton.disabled = false;
+      say('Preparación completada. La consulta fue de solo lectura. Si falta una referencia en algún módulo, establécela únicamente cuando ambos lados tengan exactamente los mismos registros.');
+    } catch (error) {
+      say('La prueba no está lista: ' + String(error?.message || error) +
+        '. No se activó la sincronización de tres vías ni se modificaron registros. Revisa las migraciones y permisos del entorno de prueba.');
+    } finally {
+      checking = false;
+      checkButton.disabled = false;
+    }
+  });
+
+  previewButton.addEventListener('click', async () => {
+    if (!coordinator) return;
+    previewButton.disabled = true;
+    say('Comparando el estado de los tres módulos…');
+    try {
+      const report = await coordinator.preview();
+      const lines = report.modules.map(({ moduleKey, plan }) => {
+        const label = MODULES.find(([key]) => key === moduleKey)?.[1] || moduleKey;
+        const counts = plan.counts;
+        return label + ': ' +
+          counts.createCloud + ' nuevos locales para nube · ' +
+          counts.createLocal + ' nuevos de nube para este dispositivo · ' +
+          counts.updateCloud + ' modificaciones hacia nube · ' +
+          counts.updateLocal + ' modificaciones hacia dispositivo · ' +
+          counts.conflicts + ' conflictos · ' +
+          counts.deleteCloud + ' eliminaciones pendientes en nube · ' +
+          counts.deleteLocal + ' eliminaciones pendientes locales';
+      });
+      say((report.safeToApply ? 'No se detectaron conflictos.' : 'Se detectaron conflictos; no se debe aplicar ningún cambio.') +
+        '\\n' + lines.join('\\n') +
+        '\\n\\nEsta pantalla solo genera una vista previa. No se ejecutó ninguna operación de escritura.');
+    } catch (error) {
+      say('No se pudo completar la vista previa: ' + String(error?.message || error));
+    } finally {
+      previewButton.disabled = false;
+    }
+  });
+
+  return root;
+}
