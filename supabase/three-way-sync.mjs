@@ -108,6 +108,29 @@ export function createThreeWaySync({
     };
   }
 
+  /**
+   * Establish this device's baseline only when its local snapshot exactly
+   * matches the complete active cloud snapshot and there are no tombstones.
+   * This is intentionally per-module and never guesses how to merge data.
+   */
+  async function initializeBaseline(moduleKey) {
+    if (!keys.includes(moduleKey)) throw new Error('Unsupported synchronization module: ' + moduleKey);
+    const state = await readState(moduleKey);
+    if (state.baselineRevision !== 0 || state.baseline.length) {
+      throw new Error(moduleKey + ': a baseline already exists; it will not be replaced.');
+    }
+    if (state.tombstones.length) {
+      throw new Error(moduleKey + ': cloud deletions exist; manual reconciliation is required before baseline initialization.');
+    }
+    // snapshot() rejects unequal counts, missing IDs, and any payload mismatch.
+    const records = snapshot(state.local, state.cloud);
+    const saved = await baselineStore.commitVerifiedSnapshot({
+      organizationId, moduleKey, records, expectedRevision: 0,
+      verification: { verified: true, remoteReadBack: true, localReadBack: true }
+    });
+    return { moduleKey, revision: saved.revision, records: records.length };
+  }
+
   async function preview() {
     const modules = [];
     for (const moduleKey of keys) {
@@ -202,5 +225,5 @@ export function createThreeWaySync({
     }
   }
 
-  return Object.freeze({ preview, reconcile, get busy() { return busy; } });
+  return Object.freeze({ initializeBaseline, preview, reconcile, get busy() { return busy; } });
 }
