@@ -103,3 +103,23 @@ test('Próxima visita confirma los adjuntos antes de publicar el registro princi
   assert.ok(body.indexOf('if(attachmentErrors.length)') < body.indexOf('const idx=events.findIndex'));
   assert.match(body, /if\(!save\(\)\)\{events=eventsBeforeSave;return/);
 });
+
+
+test('Programas de Literatura no eliminan el archivo si falla el guardado de metadatos', () => {
+  const start=literature.indexOf("document.addEventListener('click',async e=>{\\n const btn");
+  const end=literature.indexOf("\\n\\nconst main=", start);
+  const body=literature.slice(start,end);
+  assert.ok(start >= 0 && end > start);
+  assert.ok(body.indexOf('if(!saveProgramas())') < body.indexOf('await fileDelete(id)'));
+  assert.match(body, /programas=previousProgramas/);
+});
+
+test('Programas de Literatura limpian un archivo nuevo si no se pueden guardar sus metadatos', () => {
+  const start=literature.indexOf("document.addEventListener('change',async e=>{\\n const input");
+  const end=literature.indexOf("document.addEventListener('click',async e=>{\\n const btn", start);
+  const body=literature.slice(start,end);
+  assert.ok(start >= 0 && end > start);
+  assert.ok(body.indexOf('await filePut(id,file)') < body.indexOf('if(!saveProgramas())'));
+  assert.ok(body.indexOf('if(!saveProgramas())') < body.indexOf('await fileDelete(id)'));
+  assert.match(body, /programas=previousProgramas/);
+});
