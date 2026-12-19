@@ -123,3 +123,14 @@ test('Programas de Literatura limpian un archivo nuevo si no se pueden guardar s
   assert.ok(body.indexOf('if(!saveProgramas())') < body.indexOf('await fileDelete(id)'));
   assert.match(body, /programas=previousProgramas/);
 });
+
+
+test('Mi Organizador conserva una copia temporal al reemplazar adjuntos y revierte si falla persistencia', () => {
+  const start=html.indexOf("if(el.matches('#miOrganizerPanel input[type=\"file\"][data-file]'))");
+  const end=html.indexOf("finally{el.value='';}}});", start);
+  const body=html.slice(start,end);
+  assert.ok(start >= 0 && end > start);
+  assert.ok(body.indexOf("await filePut(backupId,previousFile)") < body.indexOf('await filePut(r.id,f)'));
+  assert.ok(body.indexOf('if(!persist())') < body.indexOf('await fileDel(backupId)'));
+  assert.match(body, /await filePut\(r\.id,previousFile\)/);
+});
