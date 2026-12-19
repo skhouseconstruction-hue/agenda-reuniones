@@ -156,8 +156,14 @@ document.addEventListener('change',async e=>{
   const id='programa_'+Date.now()+'_'+Math.random().toString(36).slice(2,9);
   try{
    await filePut(id,file);
-   programas.push({id,name:file.name,type:file.type||'',size:file.size||0,addedAt:Date.now()});
-   saveProgramas();
+   const previousProgramas=programas;
+   programas=[...programas,{id,name:file.name,type:file.type||'',size:file.size||0,addedAt:Date.now()}];
+   if(!saveProgramas()){
+    programas=previousProgramas;
+    try{await fileDelete(id)}catch(cleanupErr){console.warn('El archivo nuevo quedó sin referencia y requiere limpieza posterior:',cleanupErr)}
+    if(status)status.textContent='No se guardó el registro del programa. Se conservó la lista anterior.';
+    continue;
+   }
   }catch(err){if(status)status.textContent='No se pudo guardar '+file.name+'. Revisa el espacio disponible del navegador.'}
  }
  await renderProgramas();
@@ -168,8 +174,16 @@ document.addEventListener('click',async e=>{
  const id=btn.dataset.litProgramaDelete;
  const meta=programas.find(x=>x.id===id);
  if(!meta||!confirm('¿Eliminar el programa adjunto "'+meta.name+'"?'))return;
- try{await fileDelete(id)}catch(err){}
- programas=programas.filter(x=>x.id!==id);saveProgramas();await renderProgramas();
+ const previousProgramas=programas;
+ programas=programas.filter(x=>x.id!==id);
+ if(!saveProgramas()){
+  programas=previousProgramas;
+  await renderProgramas();
+  if($('litProgramasStatus'))$('litProgramasStatus').textContent='No se pudo guardar la eliminación. El programa y su archivo se conservaron.';
+  return;
+ }
+ await renderProgramas();
+ try{await fileDelete(id)}catch(err){console.warn('El programa se quitó de la lista, pero su archivo quedó para limpieza posterior:',err)}
 });
 
 const main=$('appRedesignMain');if(main)main.appendChild(panel);
