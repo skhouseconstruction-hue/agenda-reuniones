@@ -164,3 +164,15 @@ test('refuses to initialize a baseline when cloud tombstones exist', async () =>
   await assert.rejects(sync.initializeBaseline('agenda'), /cloud deletions exist/);
   assert.equal(rows.has('org:agenda'), false);
 });
+
+
+test('blocks record deletion until attachment lifecycle is integrated', async () => {
+  const { sync, calls, rows } = setup({
+    baseline: [{ id: 'a', data: { title: 'Original' }, version: 1 }],
+    local: [],
+    cloud: [{ record_key: 'a', data: { title: 'Original' }, version: 2 }]
+  });
+  await assert.rejects(sync.reconcile(), /deletion sync is blocked until attachment cleanup/);
+  assert.equal(calls.length, 0);
+  assert.equal(rows.get('org:agenda').revision, 1);
+});
