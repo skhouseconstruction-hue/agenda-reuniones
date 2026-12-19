@@ -149,8 +149,8 @@ export async function mountThreeWayPilot({ adapter, organizationId, bridge }) {
           counts.deleteLocal + ' eliminaciones pendientes locales';
       });
       say((report.safeToApply ? 'No se detectaron conflictos.' : 'Se detectaron conflictos; no se debe aplicar ningún cambio.') +
-        '\\n' + lines.join('\\n') +
-        '\\n\\nEsta pantalla solo genera una vista previa. No se ejecutó ninguna operación de escritura.');
+        '\n' + lines.join('\n') +
+        '\n\nEsta pantalla solo genera una vista previa. No se ejecutó ninguna operación de escritura.');
     } catch (error) {
       say('No se pudo completar la vista previa: ' + String(error?.message || error));
     } finally {
