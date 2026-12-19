@@ -65,3 +65,15 @@ test('Ambos módulos registran el error de carga y detienen el render antes de g
   assert.match(literature, /catch\(e\)\{rowsLoadError=e;rows=\[\]\}/);
   assert.match(literature, /if\(rowsLoadError\)\{body\.innerHTML=/);
 });
+
+test('Mi Organizador bloquea eventos de edición, adjuntos y eliminación si los datos requieren recuperación', () => {
+  assert.match(html, /document\.addEventListener\('input',e=>\{const el=e\.target;if\(rowsLoadError\)/);
+  assert.match(html, /document\.addEventListener\('change',async e=>\{const el=e\.target;if\(rowsLoadError\)return/);
+  assert.match(html, /document\.addEventListener\('click',async e=>\{if\(rowsLoadError\)/);
+});
+
+test('Literatura mantiene bloqueados los cambios de campos y acciones destructivas ante datos ilegibles', () => {
+  assert.match(literature, /function updateLitField\(el\)\{if\(rowsLoadError\)/);
+  assert.match(literature, /document\.addEventListener\('click',async e=>\{if\(rowsLoadError\)return/);
+  assert.match(literature, /document\.addEventListener\('pointerdown',e=>\{if\(rowsLoadError\)return/);
+});
