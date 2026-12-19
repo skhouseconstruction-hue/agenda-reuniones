@@ -73,9 +73,9 @@ test('Mi Organizador bloquea eventos de edición, adjuntos y eliminación si los
 });
 
 test('Literatura mantiene bloqueados los cambios de campos y acciones destructivas ante datos ilegibles', () => {
-  assert.match(literature, /function updateLitField\(el\)\{if\(rowsLoadError\)/);
+  assert.match(literature, /function updateLitField\(el\)\{if\(rowsLoadError\|\|/);
   assert.match(literature, /document\.addEventListener\('click',async e=>\{if\(rowsLoadError\)return/);
-  assert.match(literature, /document\.addEventListener\('pointerdown',e=>\{if\(rowsLoadError\)return/);
+  assert.doesNotMatch(literature, /addEventListener\('pointerdown',e=>\{[^}]*data-lit-delete/);
 });
 
 test('Mi Organizador conserva adjuntos si falla la persistencia de la eliminación', () => {
