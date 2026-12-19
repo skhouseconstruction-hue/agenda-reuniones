@@ -36,7 +36,7 @@ function runGuardedSave(source, start, end, key, raw) {
 test('Mi Organizador bloquea el guardado cuando la carga detectó datos ilegibles', () => {
   const result = runGuardedSave(
     html,
-    'function persist(){',
+    'function persist(){if(rowsLoadError)',
     '\n let dbPromise=null;',
     'miAgendaOrganizerRows_v1',
     '{JSON dañado original'
