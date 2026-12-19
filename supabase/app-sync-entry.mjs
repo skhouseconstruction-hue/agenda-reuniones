@@ -6,6 +6,7 @@ import { createAttachmentStorage } from './attachments.mjs';
 import { createAttachmentSync } from './attachment-sync.mjs';
 import { partitionAgendaEvents, appendModuleRecordsPreservingOrder } from './event-module-mapper.mjs';
 import { createAutomaticSync } from './automatic-sync.mjs';
+import { mountThreeWayPilot } from './three-way-pilot.mjs';
 
 const client = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
@@ -96,6 +97,17 @@ async function initialize() {
   }
   const organization = active[0].organizations;
   const adapter = createAgendaSyncAdapter({ client, organizationId: active[0].organization_id });
+  await mountThreeWayPilot({ adapter, organizationId: active[0].organization_id, bridge: window.agendaSyncBridge });
+  if (new URLSearchParams(window.location.search).get('threeWayPilot') === '1') {
+    // Isolate the pilot from the existing append-only runner and its manual
+    // controls. Only the read-only diagnostics/baseline panel is available.
+    show('Modo de prueba de tres vías activo. La sincronización habitual y sus botones están pausados en esta pantalla.');
+    button.disabled = true;
+    publishButton.disabled = true;
+    applyButton.disabled = true;
+    attachmentsButton.disabled = true;
+    return;
+  }
   const attachmentStorage = createAttachmentStorage({ client, organizationId: active[0].organization_id });
   attachmentSync = createAttachmentSync({ storage: attachmentStorage, bridge: window.agendaSyncBridge });
   const cleanup = await window.agendaSyncBridge.clearConfirmedOrganizerTests([
