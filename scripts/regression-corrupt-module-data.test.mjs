@@ -28,7 +28,7 @@ function runGuardedSave(source, start, end, key, raw) {
     rows: [], rowsLoadError: new Error('JSON dañado'),
     localStorage: storage, $: () => null
   };
-  vm.runInNewContext(body + '\nthis.runSave = save || persist;', context);
+  vm.runInNewContext(body + '\nthis.runSave = typeof save === 'function' ? save : persist;', context);
   const result = context.runSave();
   return { result, stored: storage.raw(key) };
 }
