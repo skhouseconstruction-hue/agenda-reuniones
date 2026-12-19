@@ -63,7 +63,8 @@ function snapshot(local, cloud) {
 export function createThreeWaySync({
   adapter, moduleKeys, baselineStore, organizationId,
   readLocal, writeLocalRecord, removeLocalRecord, backupLocal,
-  tombstonesEnabled = false
+  tombstonesEnabled = false,
+  allowDeletes = false
 }) {
   if (!adapter || typeof adapter.pullModule !== 'function' ||
       typeof adapter.pullTombstones !== 'function' ||
@@ -167,6 +168,9 @@ export function createThreeWaySync({
           throw new Error(moduleKey + ': baseline changed; preview again before applying.');
         }
         const actions = freshPlan.actions;
+        if (!allowDeletes && (actions.deleteCloud.length || actions.deleteLocal.length)) {
+          throw new Error(moduleKey + ': deletion sync is blocked until attachment cleanup and recovery are integrated. No deletion was applied.');
+        }
         const localMutations = actions.createLocal.length + actions.updateLocal.length + actions.deleteLocal.length;
         if (localMutations) await backupLocal(moduleKey);
 
