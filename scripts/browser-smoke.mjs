@@ -157,6 +157,17 @@ try {
   await page.waitForFunction(() => !JSON.parse(localStorage.getItem('mi_agenda_servicio_v1') || '[]').some(item => item.date === '2099-06-18'));
   console.log('✓ Mi servicio: crear, guardar y eliminar registro ficticio con almacenamiento temporal.');
 
+  // Regresión: el elemento Inicio del menú debe mostrar la pantalla principal,
+  // incluso cuando la preferencia de entrada deja visible el resumen mensual.
+  await page.evaluate(() => showServiceMonth());
+  await page.locator('#appRedesignMenuToggle').click();
+  await page.locator('#appRedesignSidebar .redesign-nav-btn').filter({ hasText: 'Inicio' }).click();
+  await page.locator('#home').waitFor({ state: 'visible' });
+  if (await page.locator('#serviceMonthPanel').isVisible()) {
+    throw new Error('El botón Inicio dejó visible Servicio durante el mes.');
+  }
+  console.log('✓ Menú: Inicio muestra la pantalla principal y oculta Servicio durante el mes.');
+
   // Matriz de tamaños representativos: Android, iPad vertical/horizontal y Windows.
   const deviceProfiles = [
     { name: 'Android compacto', width: 360, height: 800 },
