@@ -157,6 +157,28 @@ try {
   await page.waitForFunction(() => !JSON.parse(localStorage.getItem('mi_agenda_servicio_v1') || '[]').some(item => item.date === '2099-06-18'));
   console.log('✓ Mi servicio: crear, guardar y eliminar registro ficticio con almacenamiento temporal.');
 
+  // Matriz de tamaños representativos: Android, iPad vertical/horizontal y Windows.
+  const deviceProfiles = [
+    { name: 'Android compacto', width: 360, height: 800 },
+    { name: 'Android estándar', width: 393, height: 844 },
+    { name: 'iPad vertical', width: 820, height: 1180 },
+    { name: 'iPad horizontal', width: 1180, height: 820 },
+    { name: 'Windows escritorio', width: 1366, height: 768 }
+  ];
+  for (const profile of deviceProfiles) {
+    await page.setViewportSize({ width: profile.width, height: profile.height });
+    const dimensions = await page.evaluate(() => ({
+      viewport: document.documentElement.clientWidth,
+      document: document.documentElement.scrollWidth,
+      app: document.querySelector('.app')?.getBoundingClientRect().width || 0
+    }));
+    if (dimensions.document > dimensions.viewport + 2) {
+      throw new Error(profile.name + ': desbordamiento horizontal (' + dimensions.document + 'px > ' + dimensions.viewport + 'px).');
+    }
+    if (dimensions.app <= 0) throw new Error(profile.name + ': la aplicación no tiene ancho visible.');
+    console.log('✓ Diseño adaptable ' + profile.name + ': ' + dimensions.viewport + 'px, sin desbordamiento horizontal.');
+  }
+
   if (pageErrors.length) throw new Error('Errores JavaScript en navegador: ' + pageErrors.join(' | '));
   console.log('✓ Sin errores JavaScript no controlados en los flujos probados.');
   await context.close();
