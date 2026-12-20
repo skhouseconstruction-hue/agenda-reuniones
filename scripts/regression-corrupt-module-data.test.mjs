@@ -134,3 +134,21 @@ test('Mi Organizador conserva una copia temporal al reemplazar adjuntos y revier
   assert.ok(body.indexOf('if(!persist())') < body.indexOf('await fileDel(backupId)'));
   assert.match(body, /await filePut\(r\.id,previousFile\)/);
 });
+
+
+test('Mi Organizador revierte ediciones de campos cuando falla la persistencia', () => {
+  assert.match(html, /const field=el\.dataset\.field,previous=r\[field\];r\[field\]=el\.value;if\(!persist\(\)\)\{r\[field\]=previous;el\.value=previous\?\?''/);
+  assert.match(html, /const previous=r\.status;r\.status=el\.value;if\(!persist\(\)\)\{r\.status=previous/);
+  assert.match(html, /const previous=r\.date;r\.date=el\.value;if\(!persist\(\)\)\{r\.date=previous/);
+});
+
+test('Mi Organizador no agrega una fila si no puede guardar el nuevo registro', () => {
+  assert.match(html, /const previousRows=rows;const created=newRow\(\);rows=\[\.\.\.rows,created\];if\(!persist\(\)\)\{rows=previousRows/);
+});
+
+test('Literatura revierte ediciones y acciones de creación o limpieza cuando falla el guardado', () => {
+  assert.match(literature, /const field=el\.dataset\.litField,previous=r\[field\]/);
+  assert.match(literature, /if\(!save\(\)\)\{r\[field\]=previous;selectedId=previousSelectedId/);
+  assert.match(literature, /const previousDate=r\.resguardoDate,previousSelectedId=selectedId;r\.resguardoDate='';selectedId=r\.id;if\(!save\(\)\)\{r\.resguardoDate=previousDate/);
+  assert.match(literature, /const r=newRow\(\),previousRows=rows,previousSelectedId=selectedId;rows=\[\.\.\.rows,r\];selectedId=r\.id;if\(!save\(\)\)\{rows=previousRows/);
+});
