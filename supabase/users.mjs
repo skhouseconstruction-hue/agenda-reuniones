@@ -6,9 +6,23 @@ const client = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
 });
 const $ = (id) => document.getElementById(id);
 const status = $('status'), people = $('people');
+// Catálogo visible del menú principal y selector de agendas.
+ // Las claves son identificadores estables para guardar los permisos por módulo.
 const MODULES = Object.freeze([
-  { key: 'agenda', label: 'Agenda de reuniones' },
-  { key: 'next_visit', label: 'Próxima visita' }
+  { key: 'agenda_personal', label: 'Agenda personal' },
+  { key: 'mi_agenda', label: 'Mi Agenda' },
+  { key: 'inicio', label: 'Inicio' },
+  { key: 'mi_organizador', label: 'Mi organizador' },
+  { key: 'next_visit', label: 'Próxima visita' },
+  { key: 'conmemoracion', label: 'Conmemoración' },
+  { key: 'cartas_anuncios', label: 'Cartas y Anuncios' },
+  { key: 'visita_pastoreo', label: 'Visita de pastoreo' },
+  { key: 'asignacion', label: 'Asignación' },
+  { key: 'mi_servicio', label: 'Mi servicio' },
+  { key: 'literatura', label: 'Literatura' },
+  { key: 'configuracion', label: 'Configuración' },
+  { key: 'ver_agenda', label: 'Ver Agenda' },
+  { key: 'historial_fechas', label: 'Historial de fechas anteriores' }
 ]);
 const ACTIONS = Object.freeze([
   { key: 'can_view', label: 'Consultar' },

@@ -24,6 +24,8 @@ jobs:
         run: node scripts/validate.mjs
       - name: Probar guardado y recuperación con datos simulados
         run: node --test scripts/regression-storage.test.mjs
+      - name: Probar protección de datos dañados, adjuntos y respaldos
+        run: node --test scripts/regression-corrupt-module-data.test.mjs
       - name: Probar archivos adjuntos con IndexedDB simulado
         run: node --test scripts/regression-indexeddb.test.mjs
       - name: Probar respaldos de servicio, estudios y agenda
@@ -35,6 +37,8 @@ jobs:
         run: node --test supabase/auth.test.mjs
       - name: Probar permisos independientes de creación y edición
         run: node --test supabase/adapter.test.mjs
+      - name: Probar guardado y recuperación de los 14 módulos de Privilegios con datos simulados
+        run: node --test supabase/privileges-roundtrip.test.mjs
       - name: Instalar Playwright para pruebas de navegador
         run: |
           npm install --no-save playwright
