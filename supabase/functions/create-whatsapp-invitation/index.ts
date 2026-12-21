@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-const ALLOWED = new Set(["https://agenda-reuniones-safl2.vercel.app","https://skhouseconstruction-hue.github.io"]);
+const ALLOWED = new Set(["https://agenda-reuniones-git-feat-invitaciones-seguras-whatsapp-safl2.vercel.app","https://skhouseconstruction-hue.github.io"]);
 const allowedOrigin = (origin:string) => ALLOWED.has(origin) || /^https:\/\/agenda-reuniones-[a-z0-9-]+-safl2\.vercel\.app$/.test(origin);
 const headers=(origin:string)=>({"Access-Control-Allow-Origin":allowedOrigin(origin)?origin:"","Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info","Access-Control-Allow-Methods":"POST, OPTIONS","Vary":"Origin"});
 const reply=(status:number,data:Record<string,unknown>,origin:string)=>new Response(JSON.stringify(data),{status,headers:{...headers(origin),"Content-Type":"application/json"}});
@@ -47,7 +47,7 @@ Deno.serve(async(req)=>{
  const hash=await sha256(raw);
  const {error:insertError}=await admin.from("member_invitations").insert({organization_id:org,email,display_name:name,token_hash:hash,created_by:user.id,expires_at:new Date(Date.now()+48*60*60*1000).toISOString()});
  if(insertError) return reply(500,{error:"No se pudo crear la invitación segura."},origin);
- const base="https://agenda-reuniones-safl2.vercel.app";
+ const base="https://agenda-reuniones-git-feat-invitaciones-seguras-whatsapp-safl2.vercel.app";
  const invitation_url=base+"/invitacion.html?token="+raw;
  return reply(200,{success:true,email,display_name:name,invitation_url,expires_in_hours:48,message:"Invitación creada. Compártela por WhatsApp; vence en 48 horas y solo se puede usar una vez."},origin);
 });
