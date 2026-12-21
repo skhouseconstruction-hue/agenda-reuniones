@@ -34,6 +34,14 @@ for (const token of required) {
   }
 }
 
+if (!atomicPrivileges.includes('security invoker') ||
+    !atomicPrivileges.includes("('agenda','next_visit')") ||
+    !atomicPrivileges.includes('private.has_module_permission') ||
+    !atomicPrivileges.includes('grant execute on function public.save_member_module_privileges') ||
+    !atomicPrivilegeTests.includes('non-administrators cannot assign module privileges') ||
+    !atomicPrivilegeTests.includes('failed validation leaves the previously saved grants unchanged')) {
+  throw new Error('Atomic privilege save migration or database tests are incomplete.');
+}
 if (/service_role\s*[:=]\s*['"][^'"]+['"]/i.test(readme)) {
   throw new Error('A service_role secret must never be committed.');
 }
