@@ -7,8 +7,24 @@ const client = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
 const $ = (id) => document.getElementById(id);
 const status = $('status'), people = $('people');
 const MODULES = Object.freeze([
-  { key: 'agenda', label: 'Agenda de reuniones' },
+  { key: 'agenda', label: 'Agenda compartida' },
   { key: 'next_visit', label: 'Próxima visita' }
+]);
+const DISPLAY_SECTIONS = Object.freeze([
+  { label: 'Agenda personal', note: 'Privada por usuario; no se asigna como permiso organizacional.' },
+  { label: 'Mi Agenda', note: 'Datos personales; requiere un modelo privado antes de habilitar permisos.' },
+  { label: 'Inicio', note: 'Pantalla de navegación; no requiere un permiso de datos independiente.' },
+  { label: 'Mi organizador', note: 'Pendiente de definir quién puede consultar y administrar sus datos.' },
+  { label: 'Próxima visita', module: 'next_visit' },
+  { label: 'Conmemoración', shared: 'agenda' },
+  { label: 'Cartas y Anuncios', shared: 'agenda' },
+  { label: 'Visita de pastoreo', note: 'Pendiente de identificar su módulo y sus reglas de acceso.' },
+  { label: 'Asignación', shared: 'agenda' },
+  { label: 'Mi servicio', note: 'Contiene datos identificables; no se habilita hasta definir privacidad.' },
+  { label: 'Literatura', note: 'Pendiente de definir quién puede consultar y administrar sus registros.' },
+  { label: 'Configuración', note: 'Función de configuración; no es un módulo de datos independiente.' },
+  { label: 'Ver Agenda', shared: 'agenda' },
+  { label: 'Historial de fechas anteriores', shared: 'agenda' }
 ]);
 const ACTIONS = Object.freeze([
   { key: 'can_view', label: 'Consultar' },
@@ -89,12 +105,20 @@ async function load() {
         <div class="person-top"><h2>${escapeHtml(name)}</h2>
         <span class="state ${member.status === 'active' ? '' : 'suspended'}">${member.status === 'active' ? 'Activo' : escapeHtml(member.status)}</span></div>
         <div class="muted">Identificador: ${escapeHtml(member.user_id)}</div>
-        ${MODULES.map((module) => {
-          const grant = memberModules.get(module.key) || {};
-          return `<fieldset><legend>${escapeHtml(module.label)}</legend><div class="permission-grid">${ACTIONS.map((action) =>
-            `<label class="check"><input type="checkbox" data-module="${module.key}" data-action="${action.key}" ${grant[action.key] ? 'checked' : ''}> ${action.label}</label>`
-          ).join('')}</div></fieldset>`;
-        }).join('')}
+        <fieldset><legend>Permisos de Agenda compartida</legend>
+          <div class="muted">Estos permisos se aplican conjuntamente a: Conmemoración, Cartas y Anuncios, Asignación, Ver Agenda e Historial de fechas anteriores.</div>
+          <div class="permission-grid">${ACTIONS.map((action) =>
+            `<label class="check"><input type="checkbox" data-module="agenda" data-action="${action.key}" ${(memberModules.get('agenda') || {})[action.key] ? 'checked' : ''}> ${action.label}</label>`
+          ).join('')}</div>
+        </fieldset>
+        <fieldset><legend>Próxima visita</legend><div class="permission-grid">${ACTIONS.map((action) =>
+          `<label class="check"><input type="checkbox" data-module="next_visit" data-action="${action.key}" ${(memberModules.get('next_visit') || {})[action.key] ? 'checked' : ''}> ${action.label}</label>`
+        ).join('')}</div></fieldset>
+        <fieldset><legend>Otros apartados</legend>
+          ${DISPLAY_SECTIONS.filter((section) => section.module !== 'next_visit' && !section.shared).map((section) =>
+            `<div class="muted" style="padding:7px 0;border-bottom:1px solid #e5e7eb"><strong>${escapeHtml(section.label)}:</strong> ${escapeHtml(section.note)}</div>`
+          ).join('')}
+        </fieldset>
         <div class="actions">
           <button type="button" data-save>Guardar privilegios</button>
           <button type="button" class="secondary" data-status="${member.status === 'active' ? 'suspended' : 'active'}">${member.status === 'active' ? 'Suspender acceso' : 'Reactivar acceso'}</button>
@@ -115,24 +139,19 @@ async function savePrivileges(card) {
   const saveButton = card.querySelector('[data-save]');
   saveButton.disabled = true;
   try {
-    for (const module of MODULES) {
+    const privileges = MODULES.map((module) => {
       const values = {};
       for (const action of ACTIONS) {
         values[action.key] = Boolean(card.querySelector(`[data-module="${module.key}"][data-action="${action.key}"]`)?.checked);
       }
-      const any = Object.values(values).some(Boolean);
-      const query = client.from('member_privileges').delete()
-        .eq('organization_id', organizationId).eq('user_id', userId).eq('module_key', module.key);
-      if (any) {
-        const { error } = await client.from('member_privileges').upsert({
-          organization_id: organizationId, user_id: userId, module_key: module.key, ...values
-        }, { onConflict: 'organization_id,user_id,module_key' });
-        if (error) throw error;
-      } else {
-        const { error } = await query;
-        if (error) throw error;
-      }
-    }
+      return { module_key: module.key, ...values };
+    });
+    const { error } = await client.rpc('save_member_module_privileges', {
+      p_organization_id: organizationId,
+      p_user_id: userId,
+      p_privileges: privileges
+    });
+    if (error) throw error;
     show('Privilegios guardados correctamente.', 'ok');
     await load();
   } catch (error) {
