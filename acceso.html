@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#17345f">
+<link rel="manifest" href="./manifest.json">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Agenda-Reuniones">
 <title>Acceso | Agenda-Reuniones</title>
 <style>
 :root{font-family:Arial,sans-serif;color:#20334d;background:#f3f6fb}*{box-sizing:border-box}
@@ -21,6 +25,7 @@ button.secondary{background:#edf3fa;color:#23466f}button:disabled{opacity:.6;cur
 </style>
 </head>
 <body>
+<button id="installAppButton" type="button" style="position:fixed;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:9999;width:auto;border:0;border-radius:999px;padding:12px 17px;background:#174f91;color:#fff;font:700 14px Arial,sans-serif;box-shadow:0 5px 18px #17203335;cursor:pointer">⬇ Instalar aplicación</button>
 <main>
 <div class="brand">AGENDA-REUNIONES</div>
 <h1>Iniciar sesión</h1>
@@ -44,5 +49,21 @@ button.secondary{background:#edf3fa;color:#23466f}button:disabled{opacity:.6;cur
 <div id="status" class="status" role="status" aria-live="polite">Conexión preparada. Tus datos locales no se modifican desde esta pantalla.</div>
 <p class="small">Esta pantalla valida la identidad y la membresía. La conexión de los módulos y la sincronización se habilitarán en una etapa posterior, después de sus pruebas de permisos.</p>
 </main>
+<script>
+(function(){
+ if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>{});
+ const button=document.getElementById('installAppButton');let deferredPrompt=null;if(!button)return;
+ const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+ const isStandalone=window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+ if(isStandalone){button.hidden=true;return;}
+ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();deferredPrompt=event;button.hidden=false;});
+ window.addEventListener('appinstalled',()=>{button.hidden=true;deferredPrompt=null;});
+ button.addEventListener('click',async()=>{
+  if(deferredPrompt){deferredPrompt.prompt();const choice=await deferredPrompt.userChoice;deferredPrompt=null;if(choice&&choice.outcome==='accepted')button.hidden=true;return;}
+  if(isIOS){alert('Para instalar en tu iPad o iPhone:\\n\\n1. Abre esta página en Safari.\\n2. Pulsa Compartir (cuadro con flecha hacia arriba).\\n3. Selecciona “Añadir a pantalla de inicio”.\\n4. Pulsa “Añadir”.');return;}
+  alert('Abre el menú del navegador y selecciona “Instalar aplicación” o “Añadir a pantalla de inicio”.');
+ });
+})();
+</script>
 <script type="module" src="./supabase/auth-entry.mjs"></script>
 </body></html>
