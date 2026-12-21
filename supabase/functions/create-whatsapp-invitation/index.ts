@@ -6,7 +6,7 @@ const reply=(status:number,data:Record<string,unknown>,origin:string)=>new Respo
 const sha256=async(value:string)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value)))).map(x=>x.toString(16).padStart(2,"0")).join("");
 Deno.serve(async(req)=>{
  const origin=req.headers.get("origin")??"";
- if(origin&&!ALLOWED.has(origin)) return new Response("Origin not allowed",{status:403});
+ if(origin&&!allowedOrigin(origin)) return new Response("Origin not allowed",{status:403});
  if(req.method==="OPTIONS") return new Response("ok",{headers:headers(origin)});
  if(req.method!=="POST") return reply(405,{error:"Method not allowed."},origin);
  const token=req.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
@@ -46,7 +46,7 @@ Deno.serve(async(req)=>{
  const hash=await sha256(raw);
  const {error:insertError}=await admin.from("member_invitations").insert({organization_id:org,email,display_name:name,token_hash:hash,created_by:user.id,expires_at:new Date(Date.now()+48*60*60*1000).toISOString()});
  if(insertError) return reply(500,{error:"No se pudo crear la invitación segura."},origin);
- const base=origin||"https://agenda-reuniones-safl2.vercel.app";
+ const base="https://agenda-reuniones-safl2.vercel.app";
  const invitation_url=base+"/invitacion.html?token="+raw;
  return reply(200,{success:true,email,display_name:name,invitation_url,expires_in_hours:48,message:"Invitación creada. Compártela por WhatsApp; vence en 48 horas y solo se puede usar una vez."},origin);
 });
