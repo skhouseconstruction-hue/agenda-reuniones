@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#17345f"><title>Aceptar invitación | Agenda-Reuniones</title>
+<style>
+:root{font-family:Arial,sans-serif;color:#20334d;background:#f3f6fb}*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px}
+main{width:min(100%,460px);background:#fff;border:1px solid #e1e8f1;border-radius:18px;padding:26px}
+.brand{font-weight:800;color:#17345f;font-size:13px}h1{color:#17345f;font-size:25px}
+p{color:#66758a;line-height:1.5}label{display:block;font-weight:700;font-size:13px;margin:16px 0 7px}
+input{width:100%;padding:13px;border:1px solid #ccd7e5;border-radius:10px;font:inherit}
+button,a.button{display:block;width:100%;text-align:center;border:0;border-radius:10px;padding:13px;margin-top:15px;background:#174f91;color:#fff;font-weight:700;text-decoration:none;cursor:pointer}
+button:disabled{opacity:.6}.status{margin-top:15px;padding:12px;border-radius:10px;background:#f3f6fb;line-height:1.5;white-space:pre-wrap}
+.error{background:#fff0f0;color:#9a2828}.ok{background:#edf8f0;color:#23613a}
+</style></head><body><main>
+<div class="brand">AGENDA-REUNIONES</div><h1>Aceptar invitación</h1>
+<p>El administrador te ha invitado a la organización. Crea una contraseña para activar tu cuenta. El enlace es de un solo uso y vence en 48 horas.</p>
+<form id="acceptForm">
+<label for="password">Crear contraseña</label><input id="password" type="password" minlength="10" maxlength="128" autocomplete="new-password" required>
+<label for="confirm">Confirmar contraseña</label><input id="confirm" type="password" minlength="10" maxlength="128" autocomplete="new-password" required>
+<button id="acceptButton" type="submit">Crear cuenta y aceptar invitación</button>
+</form>
+<div id="status" class="status" role="status" aria-live="polite">Verifica que el enlace provenga de la persona que te invitó.</div>
+<a id="loginLink" class="button" href="./acceso.html" hidden>Ir a iniciar sesión</a>
+</main><script type="module" src="./supabase/invitation-entry.mjs"></script></body></html>
