@@ -69,6 +69,9 @@ Deno.serve(async (req: Request) => {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
     return reply(400, { error: "Enter a valid email address." }, origin);
   }
+  if ((caller.email ?? "").trim().toLowerCase() === email) {
+    return reply(409, { error: "This is your own account. Enter the email address of the person you want to invite." }, origin);
+  }
   if (!displayName || displayName.length > 120) {
     return reply(400, { error: "Enter a name of 1 to 120 characters." }, origin);
   }
@@ -135,7 +138,16 @@ Deno.serve(async (req: Request) => {
   if (!invitedUser) return reply(500, { error: "Could not resolve the invited account." }, origin);
 
   const { data: profile, error: profileReadError } = await admin.from("profiles").select("display_name").eq("id", invitedUser.id).maybeSingle();
-  if (profileReadError) { if (createdNewAuthUser) await admin.auth.admin.deleteUser(invitedUser.id); return reply(500, { error: "Could not verify the user profile." }, origin); }
+  if (profileReadError) {
+    console.error("invite-member profile lookup failed", {
+      code: profileReadError.code,
+      message: profileReadError.message,
+      details: profileReadError.details,
+      hint: profileReadError.hint,
+    });
+    if (createdNewAuthUser) await admin.auth.admin.deleteUser(invitedUser.id);
+    return reply(500, { error: "Could not verify the user profile. Check the profiles table permissions." }, origin);
+  }
   if (!profile?.display_name?.trim()) {
     const { error: profileError } = await admin.from("profiles")
       .upsert({ id: invitedUser.id, display_name: displayName }, { onConflict: "id" });
