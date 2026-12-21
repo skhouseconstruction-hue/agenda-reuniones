@@ -2,9 +2,10 @@ name: Validación de estabilidad
 
 on:
   push:
-    branches: [main, "stabilizacion/**", "infra/**", "feature/**", "integration/agenda-sync-on-main"]
+    branches: [main, "stabilizacion/**", "infra/**", "feature/**", "integration/agenda-sync-on-main", "work/**"]
   pull_request:
-    branches: [main, "feature/**"]
+    branches: [main, "feature/**", "integration/agenda-sync-on-main"]
+  workflow_dispatch:
 
 permissions:
   contents: read
