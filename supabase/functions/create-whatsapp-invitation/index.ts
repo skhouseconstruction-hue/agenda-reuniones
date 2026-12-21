@@ -30,16 +30,17 @@ Deno.serve(async(req)=>{
  const {data:members,error:memberError}=await admin.from("organization_members").select("user_id").eq("organization_id",org);
  if(memberError) return reply(500,{error:"No se pudo comprobar la lista de miembros."},origin);
  if(members?.some(x=>x.user_id===user.id)){} 
- const {data:profiles,error:profileError}=await admin.from("profiles").select("id").in("id",(members??[]).map(x=>x.user_id));
- if(profileError) return reply(500,{error:"No se pudieron comprobar los miembros actuales."},origin);
- const existingIds=new Set((profiles??[]).map(x=>x.id));
  const {data:authUsers,error:listError}=await admin.auth.admin.listUsers({page:1,perPage:1000});
  if(listError) return reply(500,{error:"No se pudo comprobar la cuenta invitada."},origin);
  const existing=authUsers.users.find(x=>(x.email??"").toLowerCase()===email);
  if(existing){
-  if(existingIds.has(existing.id)) return reply(409,{error:"Esta persona ya pertenece a la organización."},origin);
+  if((members??[]).some(x=>x.user_id===existing.id)) return reply(409,{error:"Esta persona ya pertenece a la organización."},origin);
   return reply(409,{error:"Ese correo ya tiene una cuenta. La persona debe iniciar sesión para que el administrador pueda vincularla."},origin);
  }
+ // A resend invalidates earlier pending links for this same email and organization.
+ const {error:revokeError}=await admin.from("member_invitations").delete()
+  .eq("organization_id",org).eq("email",email).is("used_at",null);
+ if(revokeError) return reply(500,{error:"No se pudieron renovar las invitaciones pendientes."},origin);
  const random=new Uint8Array(32); crypto.getRandomValues(random);
  const raw=Array.from(random).map(x=>x.toString(16).padStart(2,"0")).join("");
  const hash=await sha256(raw);
