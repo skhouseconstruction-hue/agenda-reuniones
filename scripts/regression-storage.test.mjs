@@ -79,15 +79,12 @@ test('conserva el guardado principal si no cabe la copia de respaldo', () => {
   assert.equal(storage.getItem('agenda'), JSON.stringify(records));
   assert.equal(storage.getItem('agenda_backup'), null);
 });
-test('libera el respaldo anterior y reintenta si falla el primer guardado principal', () => {
-  let failedPrimaryWrite = false;
-  const storage = makeStorage({ agenda_backup: 'respaldo-anterior' }, key => {
-    if (key === 'agenda' && !failedPrimaryWrite) { failedPrimaryWrite = true; return true; }
-    return false;
-  });
+test('conserva el respaldo anterior y no sobrescribe si falla el guardado principal', () => {
+  const storage = makeStorage({ agenda_backup: 'respaldo-anterior' }, key => key === 'agenda');
   const records = [{ id: 'prueba-3' }];
-  assert.equal(runSave(storage, records), true);
-  assert.equal(storage.getItem('agenda'), JSON.stringify(records));
+  assert.equal(runSave(storage, records), false);
+  assert.equal(storage.getItem('agenda'), null);
+  assert.equal(storage.getItem('agenda_backup'), 'respaldo-anterior');
 });
 test('informa claramente cuando no puede guardar ni después de liberar espacio', () => {
   const storage = makeStorage({ agenda_backup: 'respaldo-anterior' }, key => key === 'agenda');
