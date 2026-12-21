@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-const ALLOWED = new Set(["https://agenda-reuniones-safl2.vercel.app","https://skhouseconstruction-hue.github.io"]);
+const ALLOWED = new Set(["https://agenda-reuniones-git-feat-invitaciones-seguras-whatsapp-safl2.vercel.app","https://skhouseconstruction-hue.github.io"]);
 const allowedOrigin = (origin:string) => ALLOWED.has(origin) || /^https:\/\/agenda-reuniones-[a-z0-9-]+-safl2\.vercel\.app$/.test(origin);
 const headers=(origin:string)=>({"Access-Control-Allow-Origin":allowedOrigin(origin)?origin:"","Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info","Access-Control-Allow-Methods":"POST, OPTIONS","Vary":"Origin"});
 const reply=(status:number,data:Record<string,unknown>,origin:string)=>new Response(JSON.stringify(data),{status,headers:{...headers(origin),"Content-Type":"application/json"}});
