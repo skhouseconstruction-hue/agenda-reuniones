@@ -46,6 +46,7 @@ Deno.serve(async (req: Request) => {
 
   const authClient = createClient(supabaseUrl, anonKey, {
     auth: { persistSession: false, autoRefreshToken: false },
+    global: { headers: { Authorization: `Bearer ${token}` } },
   });
   const admin = createClient(supabaseUrl, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -74,7 +75,10 @@ Deno.serve(async (req: Request) => {
   const allowedRedirect = "https://skhouseconstruction-hue.github.io/agenda-reuniones/acceso.html";
   if (redirectTo !== allowedRedirect) return reply(400, { error: "Invalid invitation redirect." }, origin);
 
-  const { data: callerGrant, error: grantError } = await admin.from("member_privileges")
+  // Check the caller's grant with their own JWT so RLS applies exactly
+  // as it does in the Users page. The service-role key is reserved for
+  // privileged Auth administration after this authorization succeeds.
+  const { data: callerGrant, error: grantError } = await authClient.from("member_privileges")
     .select("user_id")
     .eq("organization_id", organizationId)
     .eq("user_id", caller.id)
