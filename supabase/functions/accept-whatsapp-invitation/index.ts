@@ -1,7 +1,8 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-const ALLOWED=new Set(["https://agenda-reuniones-safl2.vercel.app","https://skhouseconstruction-hue.github.io"]);
-const headers=(origin:string)=>({"Access-Control-Allow-Origin":ALLOWED.has(origin)?origin:"","Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info","Access-Control-Allow-Methods":"POST, OPTIONS","Vary":"Origin"});
+const ALLOWED = new Set(["https://agenda-reuniones-safl2.vercel.app","https://skhouseconstruction-hue.github.io"]);
+const allowedOrigin = (origin:string) => ALLOWED.has(origin) || /^https:\/\/agenda-reuniones-[a-z0-9-]+-safl2\.vercel\.app$/.test(origin);
+const headers=(origin:string)=>({"Access-Control-Allow-Origin":allowedOrigin(origin)?origin:"","Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info","Access-Control-Allow-Methods":"POST, OPTIONS","Vary":"Origin"});
 const reply=(status:number,data:Record<string,unknown>,origin:string)=>new Response(JSON.stringify(data),{status,headers:{...headers(origin),"Content-Type":"application/json"}});
 const sha256=async(value:string)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value)))).map(x=>x.toString(16).padStart(2,"0")).join("");
 Deno.serve(async(req)=>{
