@@ -21,7 +21,8 @@ const MODULES = Object.freeze([
   { key: 'mi_servicio', label: 'Mi servicio' },
   { key: 'literatura', label: 'Literatura' },
   { key: 'configuracion', label: 'Configuración' },
-  { key: 'ver_agenda', label: 'Ver Agenda' }
+  { key: 'ver_agenda', label: 'Ver Agenda' },
+  { key: 'historial_fechas', label: 'Historial de fechas anteriores' }
 ]);
 const ACTIONS = Object.freeze([
   { key: 'can_view', label: 'Consultar' },
