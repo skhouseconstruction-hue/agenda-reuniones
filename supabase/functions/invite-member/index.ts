@@ -86,7 +86,10 @@ Deno.serve(async (req: Request) => {
     .eq("can_manage", true)
     .maybeSingle();
   if (grantError) return reply(500, { error: "Could not verify administrator privileges." }, origin);
-  const { data: callerMembership, error: membershipError } = await admin.from("organization_members")
+  // Verify the inviter's active membership using the same authenticated
+  // RLS context used by the Users screen. Do not use the service key for
+  // this read; it can be rejected by PostgREST key/role configuration.
+  const { data: callerMembership, error: membershipError } = await authClient.from("organization_members")
     .select("status")
     .eq("organization_id", organizationId)
     .eq("user_id", caller.id)
