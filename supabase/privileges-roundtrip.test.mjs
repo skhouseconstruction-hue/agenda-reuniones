@@ -58,8 +58,8 @@ test('catálogo de módulos y acciones coincide con el formulario de Privilegios
   assert.equal(modules.length, 14);
   assert.equal(new Set(modules.map((item) => item.key)).size, modules.length, 'Hay claves de módulo duplicadas');
   assert.deepEqual(actionKeys, ['can_view', 'can_create', 'can_update', 'can_delete']);
-  assert.match(source, /select\\('user_id,module_key,can_view,can_create,can_update,can_delete'\\)/);
-  assert.match(source, /onConflict: 'organization_id,user_id,module_key'/);
+  assert.ok(source.includes(".select('user_id,module_key,can_view,can_create,can_update,can_delete')"));
+  assert.ok(source.includes("onConflict: 'organization_id,user_id,module_key'"));
 });
 
 test('guarda, vuelve a consultar y recupera los cuatro permisos en los 14 módulos', async () => {
