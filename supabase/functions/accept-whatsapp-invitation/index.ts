@@ -6,7 +6,7 @@ const reply=(status:number,data:Record<string,unknown>,origin:string)=>new Respo
 const sha256=async(value:string)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value)))).map(x=>x.toString(16).padStart(2,"0")).join("");
 Deno.serve(async(req)=>{
  const origin=req.headers.get("origin")??"";
- if(origin&&!ALLOWED.has(origin)) return new Response("Origin not allowed",{status:403});
+ if(origin&&!allowedOrigin(origin)) return new Response("Origin not allowed",{status:403});
  if(req.method==="OPTIONS") return new Response("ok",{headers:headers(origin)});
  if(req.method!=="POST") return reply(405,{error:"Method not allowed."},origin);
  let body;try{body=await req.json()}catch{return reply(400,{error:"Invalid JSON."},origin)}
