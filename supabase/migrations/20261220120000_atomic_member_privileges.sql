@@ -31,7 +31,7 @@ begin
     raise exception 'Target user is not an active organization member' using errcode = '22023';
   end if;
 
-  if jsonb_typeof(p_privileges) <> 'array' then
+  if jsonb_typeof(p_privileges) is distinct from 'array' then
     raise exception 'Privileges must be a JSON array' using errcode = '22023';
   end if;
 
