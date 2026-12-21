@@ -5,6 +5,8 @@ const readme = readFileSync('supabase/README.md', 'utf8');
 const tests = readFileSync('supabase/tests/foundation_contract.test.sql', 'utf8');
 const triggerHardening = readFileSync('supabase/migrations/20261211212944_restrict_trigger_function_execution.sql', 'utf8');
 const privateHelper = readFileSync('supabase/migrations/20261211213012_move_permission_helper_to_private_schema.sql', 'utf8');
+const atomicPrivileges = readFileSync('supabase/migrations/20261220120000_atomic_member_privileges.sql', 'utf8');
+const atomicPrivilegeTests = readFileSync('supabase/tests/atomic_member_privileges.test.sql', 'utf8');
 const adapter = readFileSync('supabase/adapter.js', 'utf8');
 const auth = readFileSync('supabase/auth.mjs', 'utf8');
 const authTests = readFileSync('supabase/auth.test.mjs', 'utf8');
@@ -32,6 +34,14 @@ for (const token of required) {
   }
 }
 
+if (!atomicPrivileges.includes('security invoker') ||
+    !atomicPrivileges.includes("('agenda','next_visit')") ||
+    !atomicPrivileges.includes('private.has_module_permission') ||
+    !atomicPrivileges.includes('grant execute on function public.save_member_module_privileges') ||
+    !atomicPrivilegeTests.includes('non-administrators cannot assign module privileges') ||
+    !atomicPrivilegeTests.includes('failed validation leaves the previously saved grants unchanged')) {
+  throw new Error('Atomic privilege save migration or database tests are incomplete.');
+}
 if (/service_role\s*[:=]\s*['"][^'"]+['"]/i.test(readme)) {
   throw new Error('A service_role secret must never be committed.');
 }
