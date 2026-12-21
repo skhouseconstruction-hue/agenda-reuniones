@@ -3,3 +3,9 @@ project_id = "agenda-reuniones"
 # Evita colisiones con servicios preinstalados en los runners de CI.
 [local_smtp]
 port = 54326
+
+[functions.create-whatsapp-invitation]
+verify_jwt = true
+
+[functions.accept-whatsapp-invitation]
+verify_jwt = false
