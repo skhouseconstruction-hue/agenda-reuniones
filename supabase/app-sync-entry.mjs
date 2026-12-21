@@ -1,0 +1,326 @@
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './public-config.mjs';
+import { createAgendaSyncAdapter } from './adapter.js';
+import { createSafeModuleSync } from './module-sync.mjs';
+import { createAttachmentStorage } from './attachments.mjs';
+import { createAttachmentSync } from './attachment-sync.mjs';
+import { partitionAgendaEvents, appendModuleRecordsPreservingOrder } from './event-module-mapper.mjs';
+import { createAutomaticSync } from './automatic-sync.mjs';
+
+const client = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+});
+const style = document.createElement('style');
+style.textContent = `
+#agendaCloudSync{margin:12px 0;padding:14px;background:#fff;border:1px solid #dbe5ee;border-radius:16px;box-shadow:0 4px 14px #17203310}
+#agendaCloudSync h3{margin:0 0 7px;color:#17345f;font-size:17px}
+#agendaCloudSync p{margin:5px 0;color:#66758a;font-size:13px;line-height:1.45}
+#agendaCloudSync button{border:0;border-radius:10px;padding:10px 13px;font-weight:700;background:#174f91;color:white}
+#agendaCloudSync button:disabled{opacity:.55}
+#agendaCloudSync .sync-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}
+#agendaCloudSync #agendaSyncApply{background:#365d48}
+#agendaCloudSync #agendaSyncAttachments{background:#67518b}
+#agendaCloudSync .sync-status{margin-top:9px;padding:10px;border-radius:9px;background:#f3f6fb;font-size:13px;white-space:pre-wrap}
+#agendaCloudSync .sync-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+#agendaCloudSync .sync-stat{padding:9px;border:1px solid #e1e8f0;border-radius:9px;font-size:12px;color:#66758a}
+#agendaCloudSync .sync-stat strong{display:block;color:#17345f;font-size:20px}
+`;
+document.head.append(style);
+const root = document.createElement('section');
+root.id = 'agendaCloudSync';
+root.innerHTML = '<h3>🔄 Sincronización</h3><p>La sincronización automática revisa cambios al abrir la aplicación, al recuperar conexión y periódicamente. Los botones manuales siguen disponibles como respaldo. Solo agrega registros faltantes; los conflictos detienen la transferencia.</p><button id="agendaSyncPreview" type="button">Revisar diferencias</button><div class="sync-actions"><button id="agendaSyncPublish" type="button" disabled>Subir registros nuevos</button><button id="agendaSyncApply" type="button" disabled>Descargar registros nuevos</button><button id="agendaSyncAttachments" type="button" disabled>Sincronizar adjuntos</button></div><div id="agendaSyncStatus" class="sync-status" role="status">Comprobando sesión…</div><div id="agendaSyncResults"></div>';
+const host = document.querySelector('#configPanel');
+if (!host) throw new Error('No se encontró el panel de Configuración para mostrar la sincronización.');
+const configHeader = host.querySelector(':scope > .top');
+if (configHeader?.nextSibling) host.insertBefore(root, configHeader.nextSibling);
+else host.append(root);
+const status = root.querySelector('#agendaSyncStatus');
+const results = root.querySelector('#agendaSyncResults');
+const button = root.querySelector('#agendaSyncPreview');
+const publishButton = root.querySelector('#agendaSyncPublish');
+const applyButton = root.querySelector('#agendaSyncApply');
+const attachmentsButton = root.querySelector('#agendaSyncAttachments');
+let latestReport = null;
+let attachmentSync = null;
+let automaticSync = null;
+let manualPreviewRunning = false;
+const ORGANIZER_EDIT_KEY = 'miAgendaOrganizerLastEditAt_v1';
+function markOrganizerEdited() {
+  try { localStorage.setItem(ORGANIZER_EDIT_KEY, String(Date.now())); } catch {}
+}
+function organizerReadyForSync() {
+  let lastEdit = 0;
+  try { lastEdit = Number(localStorage.getItem(ORGANIZER_EDIT_KEY) || 0); } catch {}
+  if (lastEdit && Date.now() - lastEdit < 20000) return false;
+  const rows = window.agendaSyncBridge?.readOrganizerRows?.();
+  return Array.isArray(rows);
+}
+document.addEventListener('input', (event) => {
+  if (event.target?.closest?.('#miOrganizerPanel')) markOrganizerEdited();
+}, true);
+document.addEventListener('change', (event) => {
+  if (event.target?.closest?.('#miOrganizerPanel')) markOrganizerEdited();
+}, true);
+document.addEventListener('click', (event) => {
+  if (event.target?.closest?.('#miOrganizerAdd, #miOrganizerPanel [data-delete], #miOrganizerPanel [data-remove-file]')) markOrganizerEdited();
+}, true);
+
+function show(message) { status.textContent = message; }
+function localModules() {
+  const events = window.agendaSyncBridge?.readEvents();
+  const organizerRows = window.agendaSyncBridge?.readOrganizerRows();
+  if (!Array.isArray(events) || !Array.isArray(organizerRows)) {
+    throw new Error('No se pudo acceder de forma segura a los registros locales.');
+  }
+  return { ...partitionAgendaEvents(events), mi_organizer: organizerRows };
+}
+async function initialize() {
+  const { data, error } = await client.auth.getSession();
+  if (error) throw error;
+  if (!data.session?.user) {
+    show('No hay una sesión iniciada. Inicia sesión desde la pantalla de acceso para consultar la nube. Tus datos locales siguen disponibles.');
+    button.disabled = true;
+    return;
+  }
+  const { data: memberships, error: memberError } = await client.from('organization_members')
+    .select('organization_id, status, organizations(id, name)')
+    .eq('user_id', data.session.user.id)
+    .eq('status', 'active');
+  if (memberError) throw memberError;
+  const active = (memberships || []).filter((item) => item.organizations);
+  if (active.length !== 1) {
+    show(active.length ? 'Esta cuenta tiene más de una organización activa. La selección debe definirse antes de consultar datos.' :
+      'La cuenta no tiene una organización activa. Solicita al administrador que revise la membresía.');
+    button.disabled = true;
+    return;
+  }
+  const organization = active[0].organizations;
+  const adapter = createAgendaSyncAdapter({ client, organizationId: active[0].organization_id });
+  const attachmentStorage = createAttachmentStorage({ client, organizationId: active[0].organization_id });
+  attachmentSync = createAttachmentSync({ storage: attachmentStorage, bridge: window.agendaSyncBridge });
+  const cleanup = await window.agendaSyncBridge.clearConfirmedOrganizerTests([
+    'mo_1797147459103_2crkcf',
+    'mo_1797148880194_srn8nu',
+    'mo_1797189109598_fr0dpc',
+    'mo_1797189110816_pw7ej2'
+  ]);
+  if (cleanup.removedRows > 0) {
+    show('Respaldo local verificado: ' + cleanup.backup +
+      '\\nLimpieza de Mi Organizador: ' + cleanup.removedRows +
+      ' registros y adjuntos locales retirados. La sincronización se activará ahora.');
+  }
+  window.__agendaCloudSync = createSafeModuleSync({
+    adapter,
+    moduleKeys: ['agenda', 'next_visit', 'mi_organizer'],
+    async readLocal(moduleKey) { return localModules()[moduleKey]; },
+    async writeLocal(moduleKey, records) {
+      await window.agendaSyncBridge.backupEvents();
+      if (moduleKey === 'mi_organizer') {
+        const currentRows = window.agendaSyncBridge?.readOrganizerRows();
+        if (!Array.isArray(currentRows)) throw new Error('No se pudieron leer los pendientes locales.');
+        const byId = new Map(currentRows.map((row) => [String(row.id), row]));
+        const incoming = new Map();
+        for (const row of records) {
+          if (!row || typeof row !== 'object' || !row.id) throw new Error('Hay un pendiente remoto sin identificador.');
+          const id = String(row.id);
+          if (incoming.has(id)) throw new Error('Hay identificadores duplicados en Mi Organizador: ' + id);
+          incoming.set(id, row);
+          const existing = byId.get(id);
+          if (existing) {
+            const merged = { ...existing };
+            for (const field of new Set([...Object.keys(existing), ...Object.keys(row)])) {
+              const localValue = existing[field], cloudValue = row[field];
+              const localBlank = localValue === null || localValue === undefined ||
+                (typeof localValue === 'string' && !localValue.trim());
+              const cloudBlank = cloudValue === null || cloudValue === undefined ||
+                (typeof cloudValue === 'string' && !cloudValue.trim());
+              if (!localBlank && !cloudBlank && JSON.stringify(localValue) !== JSON.stringify(cloudValue)) {
+                throw new Error('El pendiente local y el remoto tienen valores distintos en "' + field + '": ' + id);
+              }
+              if (localBlank && !cloudBlank) merged[field] = cloudValue;
+            }
+            incoming.set(id, merged);
+          }
+        }
+        for (const id of byId.keys()) if (!incoming.has(id)) throw new Error('La descarga intentaría quitar un pendiente local: ' + id);
+        const nextRows = currentRows.map((row) => incoming.get(String(row.id)) || row);
+        for (const row of records) if (!byId.has(String(row.id))) nextRows.push(row);
+        window.agendaSyncBridge.replaceOrganizerRows(nextRows);
+        return;
+      }
+      const currentEvents = window.agendaSyncBridge?.readEvents();
+      if (!Array.isArray(currentEvents)) throw new Error('No se pudo leer la agenda local antes de aplicar cambios.');
+      const combined = appendModuleRecordsPreservingOrder(currentEvents, moduleKey, records);
+      window.agendaSyncBridge.replaceEvents(combined);
+    }
+  });
+  show('Sesión verificada · ' + organization.name + '\nActivando sincronización automática…');
+  automaticSync = createAutomaticSync({
+    sync: window.__agendaCloudSync,
+    attachmentSync,
+    canRun: organizerReadyForSync,
+    intervalMs: 30000,
+    onStatus(message) {
+      // El ciclo de fondo no debe reemplazar el resultado de una acción manual en pantalla.
+      if (!manualPreviewRunning) show(message);
+    }
+  });
+  automaticSync.start();
+  window.addEventListener('pagehide', () => automaticSync?.stop(), { once: true });
+}
+button.addEventListener('click', async () => {
+  manualPreviewRunning = true;
+  button.disabled = true;
+  results.replaceChildren();
+  show('Consultando diferencias…');
+  try {
+    const report = await window.__agendaCloudSync.preview();
+    latestReport = report;
+    publishButton.disabled = !report.safeToPublish || report.totals.localOnly === 0;
+    applyButton.disabled = report.totals.conflicts > 0 || (report.totals.cloudOnly === 0 && report.totals.cloudUpdates === 0);
+    let attachmentIssue = '';
+    let attachmentReady = false;
+    const attachmentProbe = report.modules.find((module) => module.identical.length > 0 || (module.cloudUpdates || []).length > 0 || module.cloudOnly.length > 0);
+    if (!report.totals.conflicts && attachmentSync && attachmentProbe) {
+      try {
+        const probeId = attachmentProbe.identical[0] || attachmentProbe.cloudUpdates?.[0]?.id || attachmentProbe.cloudOnly[0]?.id;
+        await attachmentSync.checkRecord(attachmentProbe.moduleKey, probeId);
+        attachmentReady = true;
+      } catch (error) {
+        attachmentIssue = String(error?.message || error);
+      }
+    }
+    attachmentsButton.disabled = !attachmentReady;
+    const stats = document.createElement('div');
+    stats.className = 'sync-grid';
+    const labels = [
+      ['Solo en este dispositivo', report.totals.localOnly],
+      ['Solo en la nube', report.totals.cloudOnly],
+      ['Con diferencias', report.totals.conflicts],
+      ['Idénticos', report.totals.identical]
+    ];
+    for (const [label, value] of labels) {
+      const item = document.createElement('div');
+      item.className = 'sync-stat';
+      const strong = document.createElement('strong');
+      strong.textContent = String(value);
+      item.append(strong, document.createTextNode(label));
+      stats.append(item);
+    }
+    results.append(stats);
+    for (const module of report.modules) {
+      const detail = document.createElement('p');
+      detail.textContent = module.moduleKey + ': ' +
+        module.localOnly.length + ' locales · ' + module.cloudOnly.length +
+        ' en nube · ' + (module.cloudUpdates || []).length + ' por completar desde nube · ' + module.conflicts.length + ' conflictos';
+      results.append(detail);
+      for (const conflict of module.conflicts) {
+        const line = document.createElement('p');
+        line.textContent = 'Conflicto en ' + module.moduleKey + ' · ID ' + conflict.id +
+          ' (requiere revisión manual).';
+        results.append(line);
+      }
+    }
+    show(report.safeToPublish
+      ? 'Vista previa terminada. No se escribió ni descargó nada.' +
+        (attachmentReady ? ' La consulta de adjuntos privados está disponible.' :
+          attachmentIssue ? ' Adjuntos deshabilitados: ' + attachmentIssue :
+          ' El botón de adjuntos se habilitará cuando haya registros idénticos en ambos lados.')
+      : 'Vista previa terminada. Hay conflictos; no debe iniciarse ninguna transferencia.');
+  } catch (error) {
+    show('No se pudo completar la vista previa: ' + String(error?.message || error));
+  } finally {
+    button.disabled = false;
+  }
+});
+initialize().catch((error) => show('No se pudo preparar la conexión: ' + String(error?.message || error)));
+
+publishButton.addEventListener('click', async () => {
+  if (!organizerReadyForSync()) { show('Termina de completar los pendientes de Mi Organizador y espera 20 segundos antes de sincronizar.'); return; }
+  if (!latestReport || !latestReport.safeToPublish || !latestReport.totals.localOnly) return;
+  const count = latestReport.totals.localOnly;
+  if (!window.confirm('Se subirán ' + count + ' registros nuevos de Agenda y Próxima visita. No se actualizarán ni eliminarán registros existentes. ¿Continuar?')) return;
+  publishButton.disabled = true;
+  applyButton.disabled = true;
+  attachmentsButton.disabled = true;
+  button.disabled = true;
+  show('Subiendo registros nuevos. Mantén abierta esta pantalla…');
+  try {
+    const result = await window.__agendaCloudSync.publishLocalOnly();
+    let attachmentCount = 0;
+    if (attachmentSync) {
+      for (const record of result.published) {
+        const uploaded = await attachmentSync.publishRecord(record.moduleKey, record.id);
+        const downloaded = await attachmentSync.applyRecord(record.moduleKey, record.id);
+        attachmentCount += uploaded.uploaded + downloaded.downloaded;
+      }
+    }
+    show('Publicación terminada: ' + result.count + ' registros enviados; ' + attachmentCount + ' adjuntos transferidos. Actualizando vista previa…');
+  } catch (error) {
+    show('La publicación se detuvo: ' + String(error?.message || error) + '. Si hubo una interrupción, revisa de nuevo las diferencias antes de reintentar.');
+  } finally {
+    button.disabled = false;
+    await button.click();
+  }
+});
+applyButton.addEventListener('click', async () => {
+  if (!organizerReadyForSync()) { show('Termina de completar los pendientes de Mi Organizador y espera 20 segundos antes de sincronizar.'); return; }
+  if (!latestReport || latestReport.totals.conflicts || (!latestReport.totals.cloudOnly && !latestReport.totals.cloudUpdates)) return;
+  const count = latestReport.totals.cloudOnly + latestReport.totals.cloudUpdates;
+  if (!window.confirm('Se agregarán ' + latestReport.totals.cloudOnly + ' registros nuevos y se completarán ' + latestReport.totals.cloudUpdates + ' registros locales que tienen campos vacíos. Los campos locales que ya tienen contenido se conservarán. Antes se creará una copia de seguridad. ¿Continuar?')) return;
+  publishButton.disabled = true;
+  applyButton.disabled = true;
+  attachmentsButton.disabled = true;
+  button.disabled = true;
+  show('Preparando copia de seguridad y agregando registros nuevos…');
+  try {
+    const result = await window.__agendaCloudSync.applyCloudOnly();
+    let attachmentCount = 0;
+    if (attachmentSync) {
+      for (const record of result.applied) {
+        const uploaded = await attachmentSync.publishRecord(record.moduleKey, record.id);
+        const downloaded = await attachmentSync.applyRecord(record.moduleKey, record.id);
+        attachmentCount += uploaded.uploaded + downloaded.downloaded;
+      }
+    }
+    show('Sincronización de datos terminada: ' + result.count + ' registros agregados o completados; ' + attachmentCount + ' adjuntos transferidos. Actualizando vista previa…');
+  } catch (error) {
+    show('La descarga se detuvo: ' + String(error?.message || error) + '. Revisa la copia de seguridad y vuelve a consultar las diferencias.');
+  } finally {
+    button.disabled = false;
+    await button.click();
+  }
+});
+
+
+attachmentsButton.addEventListener('click', async () => {
+  if (!latestReport || !attachmentSync || latestReport.totals.conflicts) return;
+  const records = latestReport.modules.flatMap((module) =>
+    [...module.identical, ...(module.cloudUpdates || []).map((item) => item.id), ...module.cloudOnly.map((item) => item.id)].map((id) => ({ moduleKey: module.moduleKey, id })));
+  if (!records.length) return;
+  if (!window.confirm('Se revisarán los adjuntos de ' + records.length +
+      ' registros que ya existen en ambos lados. Se agregarán archivos faltantes sin borrar archivos locales. ¿Continuar?')) return;
+  publishButton.disabled = true;
+  applyButton.disabled = true;
+  attachmentsButton.disabled = true;
+  button.disabled = true;
+  show('Sincronizando adjuntos privados. Los archivos locales se conservarán…');
+  let uploaded = 0, downloaded = 0;
+  try {
+    for (const record of records) {
+      const sent = await attachmentSync.publishRecord(record.moduleKey, record.id);
+      const received = await attachmentSync.applyRecord(record.moduleKey, record.id);
+      uploaded += sent.uploaded;
+      downloaded += received.downloaded;
+    }
+    show('Adjuntos revisados: ' + uploaded + ' subidos y ' + downloaded +
+      ' descargados. No se eliminó ningún archivo local. Actualizando vista previa…');
+  } catch (error) {
+    show('La sincronización de adjuntos se detuvo: ' +
+      String(error?.message || error) +
+      '. Los archivos locales se conservaron; revisa que la migración y el bucket privado estén habilitados antes de reintentar.');
+  } finally {
+    button.disabled = false;
+    await button.click();
+  }
+});

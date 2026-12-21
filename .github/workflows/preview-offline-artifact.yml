@@ -1,0 +1,116 @@
+name: Vista previa descargable (sin producción)
+
+on:
+  push:
+    branches:
+      - integration/agenda-sync-on-main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: offline-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-preview:
+    name: Preparar paquete de vista previa sin conexión a la nube
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar la rama de integración
+        uses: actions/checkout@v4
+
+      - name: Crear copia mínima y aislada de la aplicación
+        shell: bash
+        run: |
+          mkdir -p preview/site/assets
+          cp index.html literatura.js mapa.html manifest.json icon-192.png icon-512.png preview/site/
+          cp -a assets/. preview/site/assets/
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          index = Path("preview/site/index.html")
+          html = index.read_text(encoding="utf-8")
+
+          # Desactivar guardia de acceso y scripts de sincronización.
+          html = re.sub(
+              r'\s*<style>html\.auth-pending body\{visibility:hidden\}</style>\s*'
+              r'<script>document\.documentElement\.classList\.add\(\'auth-pending\'\);</script>\s*'
+              r'<script type="module" src="\./supabase/auth-guard\.mjs"></script>',
+              '',
+              html,
+              flags=re.I,
+          )
+          html = re.sub(
+              r'\s*<script[^>]+src=["\']\./supabase/(?:app-bridge\.js|app-sync-entry\.mjs)["\'][^>]*>\s*</script>',
+              '',
+              html,
+              flags=re.I,
+          )
+
+          # Quitar el bloque administrativo que consulta Supabase al abrir permisos.
+          html, admin_count = re.subn(
+              r'\s*<script>\s*\(function\s*\(\)\s*\{\s*'
+              r'const link = document\.getElementById\(\'usersPrivilegesSettings\'\);.*?</script>',
+              '',
+              html,
+              count=1,
+              flags=re.I | re.S,
+          )
+          if admin_count != 1:
+              raise SystemExit("No se encontró el bloque administrativo esperado; se cancela el paquete.")
+
+          html = re.sub(r'\s*<script[^>]+src=["\'][^"\']*supabase/[^"\']*["\'][^>]*>\s*</script>', '', html, flags=re.I)
+          html = html.replace(' class="auth-pending"', '')
+          html = html.replace('</head>', '<style>#usersPrivilegesSettings{display:none!important}</style>\n</head>', 1)
+
+          notice = (
+              '<div role="status" style="margin:0 auto 14px;max-width:720px;'
+              'padding:12px 14px;border:1px solid #b8c9e8;border-radius:14px;'
+              'background:#eef4ff;color:#183b70;font:14px Arial,sans-serif">'
+              '<strong>Vista previa de prueba — modo local.</strong> '
+              'El inicio de sesión, la administración y la sincronización están desactivados. '
+              'Los cambios se guardan únicamente en este navegador y no llegan a la nube.'
+              '</div>'
+          )
+          html, body_count = re.subn(r'(<body\b[^>]*>)', lambda m: m.group(1) + notice, html, count=1, flags=re.I)
+          if body_count != 1:
+              raise SystemExit("No se encontró la etiqueta body; se cancela el paquete.")
+
+          forbidden = ["auth-guard.mjs", "app-sync-entry.mjs", "app-bridge.js",
+                       "public-config.mjs", "supabase-js", ".supabase.co"]
+          if any(token.lower() in html.lower() for token in forbidden):
+              raise SystemExit("La copia conserva una referencia a Supabase; se cancela el paquete.")
+          index.write_text(html, encoding="utf-8")
+          PY
+
+          cat > preview/LEEME.txt <<'EOF'
+          MI AGENDA — VISTA PREVIA LOCAL
+
+          Esta copia sirve para revisar la interfaz y las funciones locales.
+          El inicio de sesión, la administración y la sincronización están desactivados.
+          No introduzcas contraseñas ni datos reales.
+
+          Para abrirla en una computadora:
+          1. Descomprime el ZIP.
+          2. Abre una terminal dentro de la carpeta site.
+          3. Ejecuta: python -m http.server 8000
+          4. Abre http://localhost:8000 en el navegador.
+
+          Los registros que agregues aquí se guardan solo en este navegador.
+          No se comparten con otros dispositivos ni con producción.
+          Esta vista previa no valida la sincronización real entre celular y tablet.
+          EOF
+
+          cd preview
+          zip -qr ../mi-agenda-preview-offline.zip .
+
+      - name: Publicar paquete descargable de prueba
+        uses: actions/upload-artifact@v4
+        with:
+          name: mi-agenda-preview-offline
+          path: mi-agenda-preview-offline.zip
+          if-no-files-found: error
+          retention-days: 7
