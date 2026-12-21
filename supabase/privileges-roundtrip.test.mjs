@@ -12,7 +12,7 @@ function readFrozenArray(name) {
 
 const modules = readFrozenArray('MODULES');
 const actions = readFrozenArray('ACTIONS');
-const actionKeys = actions.map((item) => item.key);
+const actionKeys = Array.from(actions, (item) => item.key);
 const organizationId = 'org-test-isolated';
 const userId = 'user-test-isolated';
 
