@@ -187,13 +187,13 @@ $('inviteForm').addEventListener('submit', async (event) => {
   event.preventDefault();
   const button = $('inviteButton');
   button.disabled = true;
-  show('Enviando invitación segura…');
+  show('Creando enlace seguro para WhatsApp…');
   try {
     const { data: sessionData, error: sessionError } = await client.auth.getSession();
     if (sessionError) throw sessionError;
     const accessToken = sessionData.session?.access_token;
     if (!accessToken) throw new Error('Tu sesión expiró. Inicia sesión nuevamente.');
-    const response = await fetch(SUPABASE_URL + '/functions/v1/invite-member', {
+    const response = await fetch(SUPABASE_URL + '/functions/v1/create-whatsapp-invitation', {
       method: 'POST',
       headers: {
         'Authorization': 'Bearer ' + accessToken,
@@ -203,17 +203,18 @@ $('inviteForm').addEventListener('submit', async (event) => {
       body: JSON.stringify({
         organization_id: organizationId,
         display_name: $('inviteName').value.trim(),
-        email: $('inviteEmail').value.trim(),
-        redirect_to: 'https://skhouseconstruction-hue.github.io/agenda-reuniones/acceso.html'
+        email: $('inviteEmail').value.trim()
       })
     });
     const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(result.error || 'No fue posible agregar al usuario.');
+    if (!response.ok) throw new Error(result.error || 'No fue posible crear la invitación.');
+    const message = 'Hola ' + result.display_name + ', te invito a unirte a Agenda-Reuniones. Abre este enlace para crear tu cuenta y activar tu acceso (vence en 48 horas y solo se usa una vez): ' + result.invitation_url;
+    const whatsappUrl = 'https://wa.me/?text=' + encodeURIComponent(message);
     $('inviteForm').reset();
-    await load();
-    show(result.message || 'Usuario agregado correctamente.', 'ok');
+    show('Enlace seguro creado. Se abrirá WhatsApp para compartirlo. Si no abre, copia este enlace: ' + result.invitation_url, 'ok');
+    window.location.href = whatsappUrl;
   } catch (error) {
-    show('No se pudo agregar el usuario. ' + String(error?.message || ''), 'error');
+    show('No se pudo crear la invitación. ' + String(error?.message || ''), 'error');
   } finally {
     button.disabled = false;
   }
