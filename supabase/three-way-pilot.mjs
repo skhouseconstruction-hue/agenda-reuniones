@@ -169,12 +169,17 @@ export async function mountThreeWayPilot({ adapter, attachmentStorage, organizat
       const prepared = [];
       for (const target of targets) {
         const remote = remoteRows.find((row) => String(row.record_key) === target.id);
-        if (!remote || remote.data?.id !== target.id ||
-            String(remote.data?.task || remote.data?.title || '') !== target.title) {
+        if (!remote || !remote.data || typeof remote.data !== 'object' ||
+            (remote.data.id != null && String(remote.data.id) !== target.id) ||
+            String(remote.data.task || remote.data.title || '') !== target.title) {
           throw new Error('El registro remoto ' + target.id + ' no coincide con el registro de prueba autorizado.');
         }
+        // Some older Mi Organizador records were stored without an id inside
+        // data; record_key is the authoritative primary key for that row.
+        // Normalize only the local copy and never write this normalization to cloud.
+        const remoteData = { ...remote.data, id: target.id };
         const existing = localRows.find((row) => String(row.id) === target.id);
-        if (existing && JSON.stringify(existing) !== JSON.stringify(remote.data)) {
+        if (existing && JSON.stringify(existing) !== JSON.stringify(remoteData)) {
           throw new Error('El registro ' + target.id + ' ya existe localmente con datos diferentes. No se sobrescribió.');
         }
         const metadata = await attachmentStorage.list({ moduleKey: 'mi_organizer', recordKey: target.id });
@@ -222,7 +227,7 @@ export async function mountThreeWayPilot({ adapter, attachmentStorage, organizat
           }
           downloads.push({ item, blob, alreadyLocal: Boolean(localMatch) });
         }
-        prepared.push({ target, data: remote.data, alreadyLocal: Boolean(existing), downloads });
+        prepared.push({ target, data: remoteData, alreadyLocal: Boolean(existing), downloads });
       }
 
       // A complete verified snapshot is mandatory before the first local write.
