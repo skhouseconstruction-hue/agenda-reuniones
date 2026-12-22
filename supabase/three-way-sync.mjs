@@ -48,7 +48,7 @@ function normalizeCloud(records, moduleKey) {
 function snapshot(local, cloud) {
   const cloudById = new Map(cloud.map((row) => [String(row.record_key), row]));
   const localById = new Map(local.map((row) => [String(row.id), row]));
-  if (localById.size !== cloudById.size) throw new Error('Local and cloud snapshots have different record counts (local: ' + localById.size + ', cloud: ' + cloudById.size + '). No baseline was saved.');
+  if (localById.size !== cloudById.size) throw new Error('Local and cloud snapshots have different record counts.');
   const records = [];
   for (const [id, row] of localById) {
     const remote = cloudById.get(id);
@@ -109,27 +109,46 @@ export function createThreeWaySync({
     };
   }
 
-  /**
-   * Establish this device's baseline only when its local snapshot exactly
-   * matches the complete active cloud snapshot and there are no tombstones.
-   * This is intentionally per-module and never guesses how to merge data.
-   */
-  async function initializeBaseline(moduleKey) {
-    if (!keys.includes(moduleKey)) throw new Error('Unsupported synchronization module: ' + moduleKey);
-    const state = await readState(moduleKey);
-    if (state.baselineRevision !== 0 || state.baseline.length) {
-      throw new Error(moduleKey + ': a baseline already exists; it will not be replaced.');
+  async function initializeBaseline() {
+    if (busy) throw new Error('A three-way synchronization is already running.');
+    busy = true;
+    try {
+      const results = [];
+      for (const moduleKey of keys) {
+        const state = await readState(moduleKey);
+        if (state.baselineRevision !== 0 || state.baseline.length) {
+          throw new Error(moduleKey + ': ya existe una referencia inicial; no se reemplazará.');
+        }
+        if (state.tombstones.length) {
+          throw new Error(moduleKey + ': hay eliminaciones registradas en la nube; no se puede establecer una referencia inicial automáticamente.');
+        }
+        const records = snapshot(state.local, state.cloud);
+        const [localCheckRaw, cloudCheckRaw, tombstoneCheck] = await Promise.all([
+          readLocal(moduleKey),
+          adapter.pullModule(moduleKey, { limit: 1000 }),
+          adapter.pullTombstones(moduleKey, { limit: 1000 })
+        ]);
+        if ((tombstoneCheck || []).length) {
+          throw new Error(moduleKey + ': apareció una eliminación durante la verificación.');
+        }
+        const verifiedRecords = snapshot(
+          normalizeLocal(localCheckRaw, moduleKey),
+          normalizeCloud(cloudCheckRaw || [], moduleKey)
+        );
+        if (canonicalJson(records) !== canonicalJson(verifiedRecords)) {
+          throw new Error(moduleKey + ': los datos cambiaron durante la verificación; vuelve a revisar.');
+        }
+        const saved = await baselineStore.commitVerifiedSnapshot({
+          organizationId, moduleKey, records: verifiedRecords,
+          expectedRevision: 0,
+          verification: { verified: true, remoteReadBack: true, localReadBack: true }
+        });
+        results.push({ moduleKey, baselineRevision: saved.revision, records: saved.records.length });
+      }
+      return { initialized: true, modules: results };
+    } finally {
+      busy = false;
     }
-    if (state.tombstones.length) {
-      throw new Error(moduleKey + ': cloud deletions exist; manual reconciliation is required before baseline initialization.');
-    }
-    // snapshot() rejects unequal counts, missing IDs, and any payload mismatch.
-    const records = snapshot(state.local, state.cloud);
-    const saved = await baselineStore.commitVerifiedSnapshot({
-      organizationId, moduleKey, records, expectedRevision: 0,
-      verification: { verified: true, remoteReadBack: true, localReadBack: true }
-    });
-    return { moduleKey, revision: saved.revision, records: records.length };
   }
 
   async function preview() {
@@ -229,5 +248,5 @@ export function createThreeWaySync({
     }
   }
 
-  return Object.freeze({ initializeBaseline, preview, reconcile, get busy() { return busy; } });
+  return Object.freeze({ preview, initializeBaseline, reconcile, get busy() { return busy; } });
 }
