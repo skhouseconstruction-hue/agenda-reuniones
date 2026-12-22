@@ -52,7 +52,11 @@ export async function mountThreeWayPilot({ adapter, attachmentStorage, organizat
   attachmentButton.type = 'button';
   attachmentButton.textContent = 'Verificar adjuntos de los 2 registros pendientes';
   attachmentButton.style.cssText = 'border:0;border-radius:9px;padding:10px 13px;background:#67518b;color:#fff;font-weight:700;margin-top:9px';
-  root.querySelector('div').append(attachmentButton);
+  const recoveryButton = document.createElement('button');
+  recoveryButton.type = 'button';
+  recoveryButton.textContent = 'Recuperar los 2 registros y sus adjuntos en este dispositivo';
+  recoveryButton.style.cssText = 'border:0;border-radius:9px;padding:10px 13px;background:#174f91;color:#fff;font-weight:700;margin:9px 0 0';
+  root.querySelector('div').append(attachmentButton, recoveryButton);
   let coordinator = null;
   let localAdapters = null;
   let checking = false;
@@ -140,6 +144,142 @@ export async function mountThreeWayPilot({ adapter, attachmentStorage, organizat
     }
     modulesHost.append(card);
   }
+
+  recoveryButton.addEventListener('click', async () => {
+    recoveryButton.disabled = true;
+    attachmentButton.disabled = true;
+    say('Preparando recuperación segura. Primero se comprobarán los dos registros y sus archivos; todavía no se guardará nada…');
+    const targets = [
+      { id: 'mo_1797405364820_dviz6z', title: 'Prueba de sincronización desde iPad.' },
+      { id: 'mo_1797470064216_a096jd', title: 'PRUEBA SINCRONIZACIÓN EDITAR-ELIMINAR' }
+    ];
+    try {
+      if (!localAdapters || !attachmentStorage || !bridge ||
+          typeof bridge.readLocalAttachments !== 'function' ||
+          typeof bridge.saveRemoteAttachment !== 'function') {
+        throw new Error('No están disponibles todos los servicios locales y de adjuntos.');
+      }
+      const remoteRows = await adapter.pullModule('mi_organizer', { limit: 1000 });
+      const localRows = await localAdapters.readLocal('mi_organizer');
+      const prepared = [];
+      for (const target of targets) {
+        const remote = remoteRows.find((row) => String(row.record_key) === target.id);
+        if (!remote || remote.data?.id !== target.id ||
+            String(remote.data?.task || remote.data?.title || '') !== target.title) {
+          throw new Error('El registro remoto ' + target.id + ' no coincide con el registro de prueba autorizado.');
+        }
+        const existing = localRows.find((row) => String(row.id) === target.id);
+        if (existing && JSON.stringify(existing) !== JSON.stringify(remote.data)) {
+          throw new Error('El registro ' + target.id + ' ya existe localmente con datos diferentes. No se sobrescribió.');
+        }
+        const metadata = await attachmentStorage.list({ moduleKey: 'mi_organizer', recordKey: target.id });
+        if (!Array.isArray(metadata) || !metadata.length) {
+          throw new Error('No se encontró el adjunto remoto del registro ' + target.id + '.');
+        }
+        const localFiles = await bridge.readLocalAttachments('mi_organizer', target.id);
+        if (!Array.isArray(localFiles)) throw new Error('No se pudieron revisar los adjuntos locales de ' + target.id + '.');
+        const downloads = [];
+        for (const item of metadata) {
+          const blob = await attachmentStorage.download({
+            moduleKey: 'mi_organizer', recordKey: target.id, attachment: item
+          });
+          if (!(blob instanceof Blob) || blob.size !== Number(item.size_bytes)) {
+            throw new Error('No coincide el tamaño del adjunto ' + (item.file_name || 'archivo') + ' de ' + target.id + '.');
+          }
+          if (item.mime_type && blob.type && item.mime_type !== blob.type) {
+            throw new Error('No coincide el tipo de archivo ' + (item.file_name || 'archivo') + ' de ' + target.id + '.');
+          }
+          if (String(item.file_id || '').startsWith('f_')) {
+            const bytes = new Uint8Array(await blob.arrayBuffer());
+            const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+            const hex = (value) => Array.from(value, (byte) => byte.toString(16).padStart(2, '0')).join('');
+            const cleanName = String(item.file_name || 'archivo').trim().split(/[\\/]/).pop()
+              .replace(/[^a-zA-Z0-9._ -]/g, '_').slice(0, 180) || 'attachment';
+            const mime = item.mime_type || 'application/octet-stream';
+            const seed = ['mi_organizer', target.id, item.attachment_key || 'default',
+              cleanName, mime, blob.size, hex(digest)].join('|');
+            const expected = 'f_' + hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(seed)))).slice(0, 56);
+            if (expected !== item.file_id) throw new Error('Falló la integridad SHA-256 del adjunto ' + (item.file_name || 'archivo') + '.');
+          }
+          const localMatch = localFiles.find((entry) =>
+            (entry.attachmentKey || 'default') === (item.attachment_key || 'default') &&
+            entry.file?.name === (item.file_name || 'archivo'));
+          if (localMatch) {
+            const localBlob = localMatch.file;
+            if (!(localBlob instanceof Blob) || localBlob.size !== blob.size || localBlob.type !== blob.type) {
+              throw new Error('Ya existe un adjunto local diferente para ' + target.id + '. No se sobrescribió.');
+            }
+            const [a, b] = await Promise.all([localBlob.arrayBuffer(), blob.arrayBuffer()]);
+            const left = new Uint8Array(a), right = new Uint8Array(b);
+            if (left.length !== right.length || left.some((byte, index) => byte !== right[index])) {
+              throw new Error('El contenido del adjunto local no coincide para ' + target.id + '. No se sobrescribió.');
+            }
+          }
+          downloads.push({ item, blob, alreadyLocal: Boolean(localMatch) });
+        }
+        prepared.push({ target, data: remote.data, alreadyLocal: Boolean(existing), downloads });
+      }
+
+      // A complete verified snapshot is mandatory before the first local write.
+      const backup = await localAdapters.backupLocal('mi_organizer');
+      const backupVerified = typeof backup === 'string' && backup.length > 0;
+      if (!backupVerified) throw new Error('No se confirmó el respaldo local completo. No se inició la recuperación.');
+      let recordsAdded = 0, filesAdded = 0;
+      for (const entry of prepared) {
+        if (!entry.alreadyLocal) {
+          await localAdapters.writeLocalRecord('mi_organizer', entry.target.id,
+            structuredClone(entry.data), { mode: 'create' });
+          recordsAdded += 1;
+        }
+        for (const download of entry.downloads) {
+          if (download.alreadyLocal) continue;
+          await bridge.saveRemoteAttachment('mi_organizer', entry.target.id, {
+            attachmentKey: download.item.attachment_key || 'default',
+            fileId: download.item.file_id,
+            name: download.item.file_name,
+            type: download.item.mime_type,
+            size: download.item.size_bytes,
+            lastModified: download.item.last_modified,
+            blob: download.blob
+          });
+          filesAdded += 1;
+        }
+      }
+
+      const finalRows = await localAdapters.readLocal('mi_organizer');
+      for (const entry of prepared) {
+        const verifiedRow = finalRows.find((row) => String(row.id) === entry.target.id);
+        if (!verifiedRow || JSON.stringify(verifiedRow) !== JSON.stringify(entry.data)) {
+          throw new Error('La verificación local del registro ' + entry.target.id + ' no coincide.');
+        }
+        const verifiedFiles = await bridge.readLocalAttachments('mi_organizer', entry.target.id);
+        for (const download of entry.downloads) {
+          const found = verifiedFiles.find((file) =>
+            (file.attachmentKey || 'default') === (download.item.attachment_key || 'default') &&
+            file.file?.name === (download.item.file_name || 'archivo'));
+          if (!found || found.file.size !== download.blob.size || found.file.type !== download.blob.type) {
+            throw new Error('No se pudo verificar el adjunto guardado ' + (download.item.file_name || 'archivo') + '.');
+          }
+          const [a, b] = await Promise.all([found.file.arrayBuffer(), download.blob.arrayBuffer()]);
+          const left = new Uint8Array(a), right = new Uint8Array(b);
+          if (left.length !== right.length || left.some((byte, index) => byte !== right[index])) {
+            throw new Error('El adjunto guardado no coincide byte por byte: ' + (download.item.file_name || 'archivo') + '.');
+          }
+        }
+      }
+      say('Recuperación local verificada. Registros agregados: ' + recordsAdded +
+        '. Adjuntos guardados y verificados: ' + filesAdded +
+        '. Respaldo local: ' + backup +
+        '. La nube no fue modificada y no se eliminó información.');
+      recoveryButton.textContent = 'Recuperación verificada';
+    } catch (error) {
+      say('La recuperación se detuvo: ' + String(error?.message || error) +
+        '. La nube no fue modificada. Si el proceso alcanzó alguna escritura local, conserva el respaldo indicado en la pantalla y no repitas la operación hasta revisar el resultado.');
+    } finally {
+      recoveryButton.disabled = false;
+      attachmentButton.disabled = false;
+    }
+  });
 
   attachmentButton.addEventListener('click', async () => {
     attachmentButton.disabled = true;
