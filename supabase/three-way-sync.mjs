@@ -48,7 +48,7 @@ function normalizeCloud(records, moduleKey) {
 function snapshot(local, cloud) {
   const cloudById = new Map(cloud.map((row) => [String(row.record_key), row]));
   const localById = new Map(local.map((row) => [String(row.id), row]));
-  if (localById.size !== cloudById.size) throw new Error('Local and cloud snapshots have different record counts.');
+  if (localById.size !== cloudById.size) throw new Error('Local and cloud snapshots have different record counts (local: ' + localById.size + ', cloud: ' + cloudById.size + '). No baseline was saved.');
   const records = [];
   for (const [id, row] of localById) {
     const remote = cloudById.get(id);
