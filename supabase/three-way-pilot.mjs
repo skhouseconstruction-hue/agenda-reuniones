@@ -17,7 +17,7 @@ const TEST_RECORD_TASK = 'PRUEBA SINCRONIZACIÓN 01.';
  * Opt-in pilot diagnostics. It is intentionally separate from normal sync:
  * no timers, no automatic reconciliation, and no delete/apply button.
  */
-export async function mountThreeWayPilot({ adapter, organizationId, bridge }) {
+export async function mountThreeWayPilot({ adapter, attachmentStorage, organizationId, bridge }) {
   if (new URLSearchParams(window.location.search).get('threeWayPilot') !== '1') return null;
   const host = document.querySelector('#configPanel');
   if (!host) throw new Error('No se encontró Configuración para mostrar la prueba de sincronización.');
@@ -48,6 +48,11 @@ export async function mountThreeWayPilot({ adapter, organizationId, bridge }) {
   const modulesHost = root.querySelector('#threeWayModules');
   const checkButton = root.querySelector('#threeWayCheck');
   const previewButton = root.querySelector('#threeWayPreview');
+  const attachmentButton = document.createElement('button');
+  attachmentButton.type = 'button';
+  attachmentButton.textContent = 'Verificar adjuntos de los 2 registros pendientes';
+  attachmentButton.style.cssText = 'border:0;border-radius:9px;padding:10px 13px;background:#67518b;color:#fff;font-weight:700;margin-top:9px';
+  root.querySelector('div').append(attachmentButton);
   let coordinator = null;
   let localAdapters = null;
   let checking = false;
@@ -135,6 +140,93 @@ export async function mountThreeWayPilot({ adapter, organizationId, bridge }) {
     }
     modulesHost.append(card);
   }
+
+  attachmentButton.addEventListener('click', async () => {
+    attachmentButton.disabled = true;
+    say('Consultando metadatos y descargando temporalmente los adjuntos desde la nube para verificar su integridad. No se guardarán en este dispositivo…');
+    try {
+      if (!attachmentStorage || typeof attachmentStorage.list !== 'function' ||
+          typeof attachmentStorage.download !== 'function') {
+        throw new Error('El servicio seguro de adjuntos no está disponible.');
+      }
+      const targets = [
+        { id: 'mo_1797405364820_dviz6z', title: 'Prueba de sincronización desde iPad.' },
+        { id: 'mo_1797470064216_a096jd', title: 'PRUEBA SINCRONIZACIÓN EDITAR-ELIMINAR' }
+      ];
+      const report = [];
+      for (const target of targets) {
+        const metadata = await attachmentStorage.list({ moduleKey: 'mi_organizer', recordKey: target.id });
+        if (!Array.isArray(metadata) || !metadata.length) {
+          report.push({ title: target.title, id: target.id, message: 'No se encontró metadata accesible en la nube.' });
+          continue;
+        }
+        const files = [];
+        for (const item of metadata) {
+          const blob = await attachmentStorage.download({
+            moduleKey: 'mi_organizer', recordKey: target.id, attachment: item
+          });
+          if (!(blob instanceof Blob) || blob.size !== Number(item.size_bytes)) {
+            throw new Error(target.id + ': el tamaño descargado no coincide con los metadatos del adjunto ' + (item.file_name || 'archivo') + '.');
+          }
+          if (item.mime_type && blob.type && item.mime_type !== blob.type) {
+            throw new Error(target.id + ': el tipo MIME descargado no coincide para ' + (item.file_name || 'archivo') + '.');
+          }
+          if (String(item.file_id || '').startsWith('f_')) {
+            const bytes = new Uint8Array(await blob.arrayBuffer());
+            const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+            const hex = (value) => Array.from(value, (byte) => byte.toString(16).padStart(2, '0')).join('');
+            const cleanName = String(item.file_name || 'archivo').trim().split(/[\\/]/).pop()
+              .replace(/[^a-zA-Z0-9._ -]/g, '_').slice(0, 180) || 'attachment';
+            const mime = item.mime_type || 'application/octet-stream';
+            const seed = ['mi_organizer', target.id, item.attachment_key || 'default',
+              cleanName, mime, blob.size, hex(digest)].join('|');
+            const expected = 'f_' + hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(seed)))).slice(0, 56);
+            if (expected !== item.file_id) throw new Error(target.id + ': falló la huella SHA-256 de ' + (item.file_name || 'archivo') + '.');
+          }
+          files.push({
+            name: String(item.file_name || 'archivo'),
+            type: String(item.mime_type || blob.type || 'desconocido'),
+            size: blob.size,
+            integrity: String(item.file_id || '').startsWith('f_') ? 'Tamaño y SHA-256 verificados' : 'Tamaño verificado; ID heredado sin huella SHA-256'
+          });
+        }
+        report.push({ title: target.title, id: target.id, files });
+      }
+      const heading = document.createElement('h4');
+      heading.textContent = 'Verificación de adjuntos en la nube';
+      heading.style.cssText = 'margin:14px 0 8px;color:#17345f;font-size:15px';
+      modulesHost.append(heading);
+      for (const item of report) {
+        const card = document.createElement('div');
+        card.style.cssText = 'margin:8px 0;padding:11px;border:1px solid #dbe5ee;border-radius:11px;background:#fff';
+        const title = document.createElement('strong');
+        title.textContent = item.title;
+        title.style.cssText = 'display:block;color:#17345f;margin-bottom:5px';
+        const id = document.createElement('div');
+        id.textContent = 'ID: ' + item.id;
+        id.style.cssText = 'font-size:12px;color:#778397;overflow-wrap:anywhere';
+        card.append(title, id);
+        if (!item.files?.length) {
+          const missing = document.createElement('p');
+          missing.textContent = item.message || 'No hay adjuntos disponibles.';
+          card.append(missing);
+        } else {
+          for (const file of item.files) {
+            const detail = document.createElement('p');
+            detail.style.cssText = 'font-size:13px;color:#52647a;margin:7px 0 0;overflow-wrap:anywhere';
+            detail.textContent = file.name + '\\n' + file.type + ' · ' + file.size + ' bytes\\n' + file.integrity;
+            card.append(detail);
+          }
+        }
+        modulesHost.append(card);
+      }
+      say('Verificación terminada. Los archivos se descargaron solo en memoria para comprobarlos; no se guardó ningún adjunto local ni se modificó la nube.');
+    } catch (error) {
+      say('La verificación de adjuntos se detuvo: ' + String(error?.message || error) + '. No se guardaron archivos en este dispositivo ni se modificó la nube.');
+    } finally {
+      attachmentButton.disabled = false;
+    }
+  });
 
   checkButton.addEventListener('click', async () => {
     if (checking) return;
