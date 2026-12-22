@@ -97,7 +97,11 @@ async function initialize() {
   }
   const organization = active[0].organizations;
   const adapter = createAgendaSyncAdapter({ client, organizationId: active[0].organization_id });
-  await mountThreeWayPilot({ adapter, organizationId: active[0].organization_id, bridge: window.agendaSyncBridge });
+  const attachmentStorage = createAttachmentStorage({ client, organizationId: active[0].organization_id });
+  await mountThreeWayPilot({
+    adapter, attachmentStorage, organizationId: active[0].organization_id,
+    bridge: window.agendaSyncBridge
+  });
   if (new URLSearchParams(window.location.search).get('threeWayPilot') === '1') {
     // Isolate the pilot from the existing append-only runner and its manual
     // controls. Only the read-only diagnostics/baseline panel is available.
@@ -108,7 +112,6 @@ async function initialize() {
     attachmentsButton.disabled = true;
     return;
   }
-  const attachmentStorage = createAttachmentStorage({ client, organizationId: active[0].organization_id });
   attachmentSync = createAttachmentSync({ storage: attachmentStorage, bridge: window.agendaSyncBridge });
   const cleanup = await window.agendaSyncBridge.clearConfirmedOrganizerTests([
     'mo_1797147459103_2crkcf',
