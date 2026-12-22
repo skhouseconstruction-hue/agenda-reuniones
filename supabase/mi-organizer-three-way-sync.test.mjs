@@ -97,9 +97,10 @@ test('turns a local Mi Organizador removal into a version-guarded cloud tombston
     local: [],
     cloud: [{ record_key: 'p1', data: { id: 'p1', task: 'Pendiente', notes: '' }, version: 3 }]
   });
-  await f.sync.reconcile();
-  assert.equal(f.remote.length, 0);
-  assert.equal(f.deleted[0].record_key, 'p1');
+  await assert.rejects(f.sync.reconcile(), /deletion sync is blocked/);
+  assert.equal(f.remote.length, 1);
+  assert.equal(f.deleted.length, 0);
+  assert.equal(f.calls.length, 0);
 });
 
 test('applies a cloud tombstone locally after a verified backup', async () => {
@@ -109,9 +110,9 @@ test('applies a cloud tombstone locally after a verified backup', async () => {
     cloud: [],
     tombstones: [{ record_key: 'p1', version: 2, deleted_at: '2026-12-15T00:00:00Z' }]
   });
-  await f.sync.reconcile();
-  assert.deepEqual(f.localRows, []);
-  assert.ok(f.calls.some((call) => call[0] === 'backup'));
+  await assert.rejects(f.sync.reconcile(), /deletion sync is blocked/);
+  assert.equal(f.localRows.length, 1);
+  assert.equal(f.calls.length, 0);
 });
 
 test('does not choose a winner when both devices changed the same pending', async () => {
