@@ -8,6 +8,11 @@ const MODULES = [
   ['mi_organizer', 'Mi Organizador']
 ];
 
+// One explicitly identified, attachment-free test record. The pilot may copy
+// this record to the current device only; it never writes to the cloud.
+const TEST_RECORD_ID = 'mo_1797403578948_laf9ce';
+const TEST_RECORD_TASK = 'PRUEBA SINCRONIZACIÓN 01.';
+
 /**
  * Opt-in pilot diagnostics. It is intentionally separate from normal sync:
  * no timers, no automatic reconciliation, and no delete/apply button.
@@ -44,9 +49,49 @@ export async function mountThreeWayPilot({ adapter, organizationId, bridge }) {
   const checkButton = root.querySelector('#threeWayCheck');
   const previewButton = root.querySelector('#threeWayPreview');
   let coordinator = null;
+  let localAdapters = null;
   let checking = false;
 
   function say(message) { status.textContent = message; }
+
+  async function downloadSingleTestRecord(button, detail) {
+    if (!localAdapters) return;
+    button.disabled = true;
+    say('Verificando el registro de prueba autorizado. Solo se copiará a este dispositivo; la nube no se modificará…');
+    try {
+      const remoteRows = await adapter.pullModule('mi_organizer', { limit: 1000 });
+      const remote = remoteRows.find((row) => String(row.record_key) === TEST_RECORD_ID);
+      if (!remote || remote.data?.task !== TEST_RECORD_TASK ||
+          remote.data?.id !== TEST_RECORD_ID || remote.data?.fileName) {
+        throw new Error('El registro remoto no coincide exactamente con la prueba sin adjuntos autorizada.');
+      }
+      const currentRows = await localAdapters.readLocal('mi_organizer');
+      const existing = currentRows.find((row) => String(row.id) === TEST_RECORD_ID);
+      if (existing) {
+        if (JSON.stringify(existing) !== JSON.stringify(remote.data)) {
+          throw new Error('Ya existe un registro local con ese identificador y contenido diferente. No se sobrescribió.');
+        }
+        detail.textContent = 'El registro de prueba ya está presente y coincide con la nube.';
+        say('La prueba ya estaba descargada en este dispositivo. No se realizó ninguna escritura.');
+        return;
+      }
+      // backupEvents() creates and verifies a complete snapshot including
+      // Mi Organizador rows and its local attachment store before any write.
+      await localAdapters.backupLocal('mi_organizer');
+      await localAdapters.writeLocalRecord('mi_organizer', TEST_RECORD_ID,
+        structuredClone(remote.data), { mode: 'create' });
+      const verifiedRows = await localAdapters.readLocal('mi_organizer');
+      const verified = verifiedRows.find((row) => String(row.id) === TEST_RECORD_ID);
+      if (!verified || JSON.stringify(verified) !== JSON.stringify(remote.data)) {
+        throw new Error('La lectura posterior no coincide. Se detuvo la prueba para revisión.');
+      }
+      detail.textContent = 'Registro de prueba descargado y verificado en este dispositivo.';
+      say('Transferencia local verificada: PRUEBA SINCRONIZACIÓN 01. La nube no fue modificada y no se transfirieron ni eliminaron adjuntos.');
+    } catch (error) {
+      button.disabled = false;
+      say('La transferencia controlada se detuvo: ' + String(error?.message || error) + '. No se modificó la nube.');
+    }
+  }
   function renderModuleState(key, label, baseline) {
     const card = document.createElement('div');
     card.style.cssText = 'padding:11px;border:1px solid #e1e8f0;border-radius:11px';
@@ -59,6 +104,14 @@ export async function mountThreeWayPilot({ adapter, organizationId, bridge }) {
       ? 'Referencia local verificada · revisión ' + baseline.revision + ' · ' + baseline.records.length + ' registros'
       : 'Todavía no existe una referencia común en este dispositivo.';
     card.append(title, detail);
+    if (key === 'mi_organizer') {
+      const testButton = document.createElement('button');
+      testButton.type = 'button';
+      testButton.textContent = 'Transferir solo PRUEBA 01 a este dispositivo';
+      testButton.style.cssText = 'border:0;border-radius:8px;padding:8px 10px;background:#edf2f8;color:#24476c;font-weight:700;margin-top:6px';
+      testButton.addEventListener('click', () => downloadSingleTestRecord(testButton, detail));
+      card.append(testButton);
+    }
     if (!baseline) {
       const button = document.createElement('button');
       button.type = 'button';
@@ -99,7 +152,7 @@ export async function mountThreeWayPilot({ adapter, organizationId, bridge }) {
         await adapter.pullModule(key, { limit: 1000 });
         say('Estructura disponible: ' + label + '.');
       }
-      const local = createLocalRecordAdapters({ bridge });
+      localAdapters = createLocalRecordAdapters({ bridge });
       const baselineStore = createSyncBaselineStore({
         storage: createIndexedDbSyncBaselineStorage()
       });
@@ -108,10 +161,10 @@ export async function mountThreeWayPilot({ adapter, organizationId, bridge }) {
         moduleKeys: MODULES.map(([key]) => key),
         baselineStore,
         organizationId,
-        readLocal: local.readLocal,
-        writeLocalRecord: local.writeLocalRecord,
-        removeLocalRecord: local.removeLocalRecord,
-        backupLocal: local.backupLocal,
+        readLocal: localAdapters.readLocal,
+        writeLocalRecord: localAdapters.writeLocalRecord,
+        removeLocalRecord: localAdapters.removeLocalRecord,
+        backupLocal: localAdapters.backupLocal,
         tombstonesEnabled: true,
         allowDeletes: false
       });
