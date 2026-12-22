@@ -29,8 +29,8 @@ export async function mountThreeWayPilot({ adapter, attachmentStorage, organizat
     <h3 style="margin:0 0 6px;color:#17345f">🧪 Prueba controlada entre dispositivos</h3>
     <p style="margin:5px 0 10px;color:#66758a;font-size:13px;line-height:1.45">
       Diagnóstico independiente para Agenda, Próxima visita y Mi Organizador.
-      No sincroniza automáticamente, no modifica registros y no elimina información.
-      Primero verifica que la migración de eliminaciones esté disponible.
+      No sincroniza automáticamente ni modifica la nube. Las recuperaciones locales requieren una acción explícita y respaldo verificado.
+      Las eliminaciones permanecen bloqueadas.
     </p>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button id="threeWayCheck" type="button" style="border:0;border-radius:9px;padding:10px 13px;background:#174f91;color:#fff;font-weight:700">Comprobar preparación</button>
@@ -38,7 +38,7 @@ export async function mountThreeWayPilot({ adapter, attachmentStorage, organizat
     </div>
     <div id="threeWayStatus" role="status" style="margin-top:10px;padding:10px;border-radius:9px;background:#f3f6fb;font-size:13px;white-space:pre-wrap">Modo de prueba desactivado hasta que solicites esta dirección especial.</div>
     <div id="threeWayModules" style="display:grid;gap:9px;margin-top:10px"></div>
-    <p style="margin:10px 0 0;color:#7b8796;font-size:12px">La aplicación no aplicará cambios en esta etapa. Las eliminaciones permanecen bloqueadas hasta completar y probar el ciclo de adjuntos y recuperación.</p>
+    <p style="margin:10px 0 0;color:#7b8796;font-size:12px">Las acciones de recuperación solo agregan registros y adjuntos verificados a este dispositivo, después de crear un respaldo. La nube no se modifica y las eliminaciones permanecen bloqueadas.</p>
   `;
   const existing = host.querySelector('#agendaCloudSync');
   if (existing?.parentNode) existing.parentNode.insertBefore(root, existing.nextSibling);
