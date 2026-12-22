@@ -204,6 +204,45 @@ export async function mountThreeWayPilot({ adapter, organizationId, bridge }) {
       say((report.safeToApply ? 'No se detectaron conflictos.' : 'Se detectaron conflictos; no se debe aplicar ningún cambio.') +
         '\n' + lines.join('\n') +
         '\n\nEsta pantalla solo genera una vista previa. No se ejecutó ninguna operación de escritura.');
+
+      // Show identifying details for cloud-only Mi Organizador rows without
+      // exposing attachment contents or performing any transfer.
+      const organizerPlan = report.modules.find((item) => item.moduleKey === 'mi_organizer')?.plan;
+      const cloudOnlyRows = organizerPlan?.actions?.createLocal || [];
+      if (cloudOnlyRows.length) {
+        const heading = document.createElement('h4');
+        heading.textContent = 'Registros de Mi Organizador que faltan en este dispositivo';
+        heading.style.cssText = 'margin:14px 0 8px;color:#17345f;font-size:15px';
+        results.append(heading);
+        for (const action of cloudOnlyRows) {
+          const data = action.data && typeof action.data === 'object' ? action.data : {};
+          const card = document.createElement('div');
+          card.style.cssText = 'margin:8px 0;padding:11px;border:1px solid #dbe5ee;border-radius:11px;background:#fff';
+          const title = document.createElement('strong');
+          title.textContent = String(data.task || data.title || data.name || 'Registro sin título');
+          title.style.cssText = 'display:block;color:#17345f;margin-bottom:5px';
+          const id = document.createElement('div');
+          id.textContent = 'ID: ' + String(action.id);
+          id.style.cssText = 'font-size:12px;color:#778397;overflow-wrap:anywhere';
+          const details = document.createElement('div');
+          details.style.cssText = 'font-size:13px;color:#52647a;margin-top:6px;white-space:pre-wrap';
+          const fields = [];
+          if (data.date || data.fecha) fields.push('Fecha: ' + String(data.date || data.fecha));
+          if (data.status || data.estado) fields.push('Estado: ' + String(data.status || data.estado));
+          if (data.notes || data.note || data.notas) fields.push('Notas: ' + String(data.notes || data.note || data.notas));
+          const hasAttachment = Boolean(data.fileName || data.file_name || data.attachment ||
+            (Array.isArray(data.attachments) && data.attachments.length) ||
+            (Array.isArray(data.files) && data.files.length));
+          fields.push('Adjunto: ' + (hasAttachment ? 'Sí, hay referencia de archivo' : 'No se detectó archivo en los datos del registro'));
+          details.textContent = fields.join('\n');
+          card.append(title, id, details);
+          results.append(card);
+        }
+      } else {
+        const organizerHeading = document.createElement('p');
+        organizerHeading.textContent = 'Mi Organizador: no hay registros pendientes de descarga.';
+        results.append(organizerHeading);
+      }
     } catch (error) {
       say('No se pudo completar la vista previa: ' + String(error?.message || error));
     } finally {
