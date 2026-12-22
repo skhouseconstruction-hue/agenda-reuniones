@@ -8,6 +8,8 @@ function makeClient({rows=[{id:'record-1',version:2}]}={}) {
   update(payload){calls.push({method:'update',table,payload});return this;},
   delete(){calls.push({method:'delete',table});return this;},
   not(column,operator,value){calls.push({method:'not',table,column,operator,value});return this;},
+  order(column,options){calls.push({method:'order',table,column,options});return this;},
+  limit(value){calls.push({method:'limit',table,value});return this;},
   is(column,value){calls.push({method:'is',table,column,value});return this;},
   select(columns){calls.push({method:'select',table,columns});return this;},
   eq(column,value){calls.push({method:'eq',table,column,value});return this;},
