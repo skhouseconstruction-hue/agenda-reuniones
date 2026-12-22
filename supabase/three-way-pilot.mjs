@@ -213,7 +213,7 @@ export async function mountThreeWayPilot({ adapter, organizationId, bridge }) {
         const heading = document.createElement('h4');
         heading.textContent = 'Registros de Mi Organizador que faltan en este dispositivo';
         heading.style.cssText = 'margin:14px 0 8px;color:#17345f;font-size:15px';
-        results.append(heading);
+        modulesHost.append(heading);
         for (const action of cloudOnlyRows) {
           const data = action.data && typeof action.data === 'object' ? action.data : {};
           const card = document.createElement('div');
@@ -236,12 +236,12 @@ export async function mountThreeWayPilot({ adapter, organizationId, bridge }) {
           fields.push('Adjunto: ' + (hasAttachment ? 'Sí, hay referencia de archivo' : 'No se detectó archivo en los datos del registro'));
           details.textContent = fields.join('\n');
           card.append(title, id, details);
-          results.append(card);
+          modulesHost.append(card);
         }
       } else {
         const organizerHeading = document.createElement('p');
         organizerHeading.textContent = 'Mi Organizador: no hay registros pendientes de descarga.';
-        results.append(organizerHeading);
+        modulesHost.append(organizerHeading);
       }
     } catch (error) {
       say('No se pudo completar la vista previa: ' + String(error?.message || error));
