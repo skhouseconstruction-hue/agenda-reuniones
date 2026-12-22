@@ -140,8 +140,8 @@ test('initializes a baseline only when local and cloud snapshots are identical',
     local: [{ id: 'a', title: 'Same' }],
     cloud: [{ record_key: 'a', data: { id: 'a', title: 'Same' }, version: 3 }]
   });
-  const result = await sync.initializeBaseline('agenda');
-  assert.deepEqual(result, { moduleKey: 'agenda', revision: 1, records: 1 });
+  const result = await sync.initializeBaseline();
+  assert.deepEqual(result, { initialized: true, modules: [{ moduleKey: 'agenda', baselineRevision: 1, records: 1 }] });
   assert.deepEqual(rows.get('org:agenda').records, [
     { id: 'a', data: { title: 'Same' }, version: 3 }
   ]);
@@ -152,7 +152,7 @@ test('refuses to initialize a baseline when local and cloud snapshots differ', a
     local: [{ id: 'a', title: 'Local' }],
     cloud: [{ record_key: 'a', data: { id: 'a', title: 'Cloud' }, version: 1 }]
   });
-  await assert.rejects(sync.initializeBaseline('agenda'), /read-back mismatch/);
+  await assert.rejects(sync.initializeBaseline(), /read-back mismatch/);
   assert.equal(rows.has('org:agenda'), false);
 });
 
@@ -161,7 +161,7 @@ test('refuses to initialize a baseline when cloud tombstones exist', async () =>
     local: [], cloud: [],
     tombstones: [{ record_key: 'deleted', version: 2, deleted_at: '2026-12-14T00:00:00Z' }]
   });
-  await assert.rejects(sync.initializeBaseline('agenda'), /cloud deletions exist/);
+  await assert.rejects(sync.initializeBaseline(), /hay eliminaciones registradas en la nube/);
   assert.equal(rows.has('org:agenda'), false);
 });
 
