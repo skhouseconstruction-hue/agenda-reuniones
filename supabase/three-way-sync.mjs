@@ -48,7 +48,7 @@ function normalizeCloud(records, moduleKey) {
 function snapshot(local, cloud) {
   const cloudById = new Map(cloud.map((row) => [String(row.record_key), row]));
   const localById = new Map(local.map((row) => [String(row.id), row]));
-  if (localById.size !== cloudById.size) throw new Error('Local and cloud snapshots have different record counts.');
+  if (localById.size !== cloudById.size) throw new Error('Local and cloud snapshots have different record counts (local: ' + localById.size + ', cloud: ' + cloudById.size + '). No baseline was saved.');
   const records = [];
   for (const [id, row] of localById) {
     const remote = cloudById.get(id);
@@ -63,7 +63,8 @@ function snapshot(local, cloud) {
 export function createThreeWaySync({
   adapter, moduleKeys, baselineStore, organizationId,
   readLocal, writeLocalRecord, removeLocalRecord, backupLocal,
-  tombstonesEnabled = false
+  tombstonesEnabled = false,
+  allowDeletes = false
 }) {
   if (!adapter || typeof adapter.pullModule !== 'function' ||
       typeof adapter.pullTombstones !== 'function' ||
@@ -108,6 +109,29 @@ export function createThreeWaySync({
     };
   }
 
+  /**
+   * Establish this device's baseline only when its local snapshot exactly
+   * matches the complete active cloud snapshot and there are no tombstones.
+   * This is intentionally per-module and never guesses how to merge data.
+   */
+  async function initializeBaseline(moduleKey) {
+    if (!keys.includes(moduleKey)) throw new Error('Unsupported synchronization module: ' + moduleKey);
+    const state = await readState(moduleKey);
+    if (state.baselineRevision !== 0 || state.baseline.length) {
+      throw new Error(moduleKey + ': a baseline already exists; it will not be replaced.');
+    }
+    if (state.tombstones.length) {
+      throw new Error(moduleKey + ': cloud deletions exist; manual reconciliation is required before baseline initialization.');
+    }
+    // snapshot() rejects unequal counts, missing IDs, and any payload mismatch.
+    const records = snapshot(state.local, state.cloud);
+    const saved = await baselineStore.commitVerifiedSnapshot({
+      organizationId, moduleKey, records, expectedRevision: 0,
+      verification: { verified: true, remoteReadBack: true, localReadBack: true }
+    });
+    return { moduleKey, revision: saved.revision, records: records.length };
+  }
+
   async function preview() {
     const modules = [];
     for (const moduleKey of keys) {
@@ -144,6 +168,9 @@ export function createThreeWaySync({
           throw new Error(moduleKey + ': baseline changed; preview again before applying.');
         }
         const actions = freshPlan.actions;
+        if (!allowDeletes && (actions.deleteCloud.length || actions.deleteLocal.length)) {
+          throw new Error(moduleKey + ': deletion sync is blocked until attachment cleanup and recovery are integrated. No deletion was applied.');
+        }
         const localMutations = actions.createLocal.length + actions.updateLocal.length + actions.deleteLocal.length;
         if (localMutations) await backupLocal(moduleKey);
 
@@ -202,5 +229,5 @@ export function createThreeWaySync({
     }
   }
 
-  return Object.freeze({ preview, reconcile, get busy() { return busy; } });
+  return Object.freeze({ initializeBaseline, preview, reconcile, get busy() { return busy; } });
 }
