@@ -202,3 +202,82 @@ test('does not auto-merge concurrent notes when another field also changed', asy
   assert.equal(preview.safeToApply, false);
   assert.equal(preview.counts.conflicts, 1);
 });
+
+
+test('two isolated devices exchange edits bidirectionally through the shared cloud without duplicates', async () => {
+  const recordId = 'controlled-device-roundtrip';
+  const original = { id: recordId, task: 'Registro de prueba bidireccional', notes: '', status: 'Inicio' };
+  const cloud = [{ record_key: recordId, data: structuredClone(original), version: 1 }];
+  const tombstones = [];
+  const adapter = {
+    async pullModule() { return structuredClone(cloud); },
+    async pullTombstones() { return structuredClone(tombstones); },
+    async createRecord(moduleKey, id, data) {
+      if (cloud.some((row) => row.record_key === id)) throw new Error('duplicate cloud record');
+      cloud.push({ record_key: id, data: structuredClone(data), version: 1 });
+    },
+    async updateRecord(moduleKey, id, data, expectedVersion) {
+      const row = cloud.find((item) => item.record_key === id);
+      if (!row || row.version !== expectedVersion) return null;
+      row.data = structuredClone(data);
+      row.version += 1;
+      return structuredClone(row);
+    },
+    async removeRecord() { throw new Error('deletes are not part of this test'); }
+  };
+  function device(name) {
+    let rows = [structuredClone(original)];
+    const baselines = new Map();
+    const baselineStore = createSyncBaselineStore({
+      storage: {
+        async get(key) { return structuredClone(baselines.get(key) || null); },
+        async compareAndPut(key, expected, value) {
+          if ((baselines.get(key)?.revision || 0) !== expected) return false;
+          baselines.set(key, structuredClone(value));
+          return true;
+        }
+      }
+    });
+    const sync = createMiOrganizerThreeWaySync({
+      adapter, organizationId: 'controlled-two-device-test', recordId,
+      bridge: {
+        readEvents() { return []; },
+        replaceEvents() { throw new Error('Agenda events must remain untouched'); },
+        readOrganizerRows() { return structuredClone(rows); },
+        replaceOrganizerRows(next) { rows = structuredClone(next); return true; },
+        async backupEvents() { return name + '-verified-backup'; }
+      },
+      baselineStore, tombstonesEnabled: true
+    });
+    return {
+      sync,
+      read() { return structuredClone(rows); },
+      edit(patch) { rows = rows.map((row) => row.id === recordId ? { ...row, ...patch } : row); }
+    };
+  }
+
+  const android = device('android');
+  const ipad = device('ipad');
+  await android.sync.initializeBaseline();
+  await ipad.sync.initializeBaseline();
+
+  android.edit({ notes: 'CAMBIO ORIGINADO EN ANDROID' });
+  await android.sync.reconcile();
+  assert.equal(cloud[0].data.notes, 'CAMBIO ORIGINADO EN ANDROID');
+  await ipad.sync.reconcile();
+  assert.equal(ipad.read()[0].notes, 'CAMBIO ORIGINADO EN ANDROID');
+
+  ipad.edit({ status: 'En proceso' });
+  await ipad.sync.reconcile();
+  assert.equal(cloud[0].data.status, 'En proceso');
+  await android.sync.reconcile();
+  assert.equal(android.read()[0].status, 'En proceso');
+
+  assert.equal(cloud.length, 1, 'the shared cloud must retain exactly one test record');
+  assert.equal(android.read().length, 1, 'Android must retain exactly one test record');
+  assert.equal(ipad.read().length, 1, 'iPad must retain exactly one test record');
+  assert.equal(android.read()[0].notes, 'CAMBIO ORIGINADO EN ANDROID');
+  assert.equal(ipad.read()[0].notes, 'CAMBIO ORIGINADO EN ANDROID');
+  assert.equal(android.read()[0].status, 'En proceso');
+  assert.equal(ipad.read()[0].status, 'En proceso');
+});
