@@ -3,7 +3,7 @@
  *
  * This module is deliberately pure: it never writes to local storage or the
  * cloud. Callers must persist the returned baseline only after every planned
- * operation has been verified. Conflicting edits are never auto-resolved.
+ * operation has been verified. Concurrent notes-only edits may be merged conservatively; all other conflicts remain blocked.
  */
 function canonicalJson(value) {
   if (Array.isArray(value)) return '[' + value.map(canonicalJson).join(',') + ']';
@@ -40,6 +40,33 @@ function sameData(left, right) {
 }
 function isDeleted(row) {
   return Boolean(row && (row.deleted_at || row.deleted === true));
+}
+
+// Conservative automatic merge: only the notes field may differ on both
+// sides. Every other field must still match the common baseline. Distinct
+// non-empty note entries are retained in deterministic cloud-then-local order.
+function mergeConcurrentNotes(base, local, cloud) {
+  const baseData = dataOf(base);
+  const localData = dataOf(local);
+  const cloudData = dataOf(cloud);
+  if (!baseData || !localData || !cloudData ||
+      typeof baseData.notes !== 'string' ||
+      typeof localData.notes !== 'string' ||
+      typeof cloudData.notes !== 'string') return null;
+  const withoutNotes = (value) => {
+    const copy = { ...value };
+    delete copy.notes;
+    return copy;
+  };
+  if (canonicalJson(withoutNotes(baseData)) !== canonicalJson(withoutNotes(localData)) ||
+      canonicalJson(withoutNotes(baseData)) !== canonicalJson(withoutNotes(cloudData))) return null;
+  if (localData.notes === cloudData.notes) return { ...localData };
+  const entries = [];
+  for (const value of [cloudData.notes, localData.notes]) {
+    const normalized = value.trim();
+    if (normalized && !entries.includes(normalized)) entries.push(normalized);
+  }
+  return { ...baseData, notes: entries.join('\n') };
 }
 
 /**
@@ -100,6 +127,14 @@ export function planThreeWayReconciliation({ baseline, local, cloud, tombstones 
     }
     if (!localExists && cloudDeleted) { actions.unchanged.push(id); continue; }
     if (localExists && cloudExists && sameData(l, r)) { actions.unchanged.push(id); continue; }
+    if (localExists && cloudExists) {
+      const merged = mergeConcurrentNotes(b, l, r);
+      if (merged) {
+        actions.updateCloud.push({ id, data: merged, expectedVersion: r.version, mergedConcurrentNotes: true });
+        actions.updateLocal.push({ id, data: merged, version: r.version, expectedBaseline: { data: dataOf(l) }, mergedConcurrentNotes: true });
+        continue;
+      }
+    }
     actions.conflicts.push({
       id,
       reason: !localExists && cloudExists ? 'local_delete_cloud_edit' :
