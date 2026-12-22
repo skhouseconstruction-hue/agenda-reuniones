@@ -46,10 +46,34 @@ export function createAgendaSyncAdapter({ client, organizationId }) {
       return rows[0]||null;
     },
     async removeRecord(moduleKey,recordKey,expectedVersion) {
-      const v=requireVersion(expectedVersion);
-      const rows=await unwrap(client.from('app_records').update({deleted_at:new Date().toISOString()}).eq('organization_id',orgId).eq('module_key',requireText(moduleKey,'moduleKey')).eq('record_key',requireText(recordKey,'recordKey')).eq('version',v).is('deleted_at', null).select('id, version, deleted_at'));
-      if(!Array.isArray(rows)) throw new TypeError('Unexpected tombstone response.');
-      return rows[0] || null;
+      const key = requireText(moduleKey,'moduleKey');
+      const id = requireText(recordKey,'recordKey');
+      const v = requireVersion(expectedVersion);
+      const rows = await unwrap(client.from('app_records')
+        .update({ deleted_at: new Date().toISOString() })
+        .eq('organization_id',orgId)
+        .eq('module_key',key)
+        .eq('record_key',id)
+        .eq('version',v)
+        .is('deleted_at', null)
+        .select('id, organization_id, module_key, record_key, version, updated_at, deleted_at'));
+      if (!Array.isArray(rows)) throw new TypeError('Unexpected tombstone response.');
+      const changed = rows[0];
+      if (!changed) return null;
+      if (!changed.deleted_at || changed.record_key !== id ||
+          changed.module_key !== key || changed.organization_id !== orgId ||
+          !Number.isSafeInteger(changed.version) || changed.version <= v) {
+        throw new Error('La nube no confirmó una lápida de eliminación con una versión nueva para ' + key + '/' + id + '.');
+      }
+      const tombstones = await this.pullTombstones(key, { limit: 1000 });
+      const verified = (tombstones || []).find((row) =>
+        String(row.record_key) === id && row.deleted_at &&
+        Number.isSafeInteger(row.version) && row.version === changed.version
+      );
+      if (!verified) {
+        throw new Error('La eliminación no apareció al volver a consultar las eliminaciones de la nube: ' + key + '/' + id + '.');
+      }
+      return verified;
     },
     subscribeModule(moduleKey,onChange,channelName) {
       const key=requireText(moduleKey,'moduleKey');
