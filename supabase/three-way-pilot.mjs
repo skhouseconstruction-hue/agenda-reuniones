@@ -154,10 +154,15 @@ export async function mountThreeWayPilot({ adapter, attachmentStorage, organizat
       { id: 'mo_1797470064216_a096jd', title: 'PRUEBA SINCRONIZACIÓN EDITAR-ELIMINAR' }
     ];
     try {
-      if (!localAdapters || !attachmentStorage || !bridge ||
-          typeof bridge.readLocalAttachments !== 'function' ||
-          typeof bridge.saveRemoteAttachment !== 'function') {
-        throw new Error('No están disponibles todos los servicios locales y de adjuntos.');
+      const missingServices = [];
+      if (!localAdapters) missingServices.push('adaptadores locales: pulsa primero «Comprobar preparación» y espera a que termine correctamente');
+      if (!attachmentStorage || typeof attachmentStorage.list !== 'function') missingServices.push('consulta de metadatos de adjuntos');
+      if (!attachmentStorage || typeof attachmentStorage.download !== 'function') missingServices.push('descarga de adjuntos');
+      if (!bridge) missingServices.push('puente local de la aplicación');
+      if (bridge && typeof bridge.readLocalAttachments !== 'function') missingServices.push('lectura de adjuntos guardados en este dispositivo');
+      if (bridge && typeof bridge.saveRemoteAttachment !== 'function') missingServices.push('guardado de adjuntos en este dispositivo');
+      if (missingServices.length) {
+        throw new Error('Faltan estos servicios: ' + missingServices.join('; ') + '. No se inició ninguna escritura local.');
       }
       const remoteRows = await adapter.pullModule('mi_organizer', { limit: 1000 });
       const localRows = await localAdapters.readLocal('mi_organizer');
