@@ -103,7 +103,8 @@ async function initialize() {
     adapter, attachmentStorage, organizationId: active[0].organization_id,
     bridge: window.agendaSyncBridge
   });
-  if (new URLSearchParams(window.location.search).get('threeWayPilot') === '1') {
+  if (new URLSearchParams(window.location.search).get('threeWayPilot') === '1' &&
+      new URLSearchParams(window.location.search).get('miOrganizerSync') !== 'test') {
     show('Modo de prueba de tres vías activo. La sincronización habitual y sus botones están pausados en esta pantalla.');
     button.disabled = true;
     publishButton.disabled = true;
@@ -259,7 +260,7 @@ async function initialize() {
           previewButton.disabled = true;
           panelStatus.textContent = 'Verificando que Android y la nube tengan exactamente el mismo pendiente. No se modificarán registros.';
           try {
-            const result = await threeWay.initializeBaseline();
+            const result = await threeWay.initializeBaselineFromCloud();
             panelStatus.textContent = 'Referencia inicial establecida y verificada. ' +
               result.modules.map((item) => item.records + ' registro · referencia ' + item.baselineRevision).join(' · ') +
               '. Ahora puedes volver a revisar cambios.';
