@@ -133,3 +133,64 @@ test('aborts on stale cloud version and leaves baseline unchanged', async () => 
   assert.deepEqual(calls, [['update', 'a', 9]]);
   assert.equal(rows.get('org:agenda').revision, 1);
 });
+
+
+test('initializes a baseline only when local and cloud snapshots are identical', async () => {
+  const { sync, rows } = setup({
+    local: [{ id: 'a', title: 'Same' }],
+    cloud: [{ record_key: 'a', data: { id: 'a', title: 'Same' }, version: 3 }]
+  });
+  const result = await sync.initializeBaseline();
+  assert.deepEqual(result, { initialized: true, modules: [{ moduleKey: 'agenda', baselineRevision: 1, records: 1 }] });
+  assert.deepEqual(rows.get('org:agenda').records, [
+    { id: 'a', data: { title: 'Same' }, version: 3 }
+  ]);
+});
+
+test('refuses to initialize a baseline when local and cloud snapshots differ', async () => {
+  const { sync, rows } = setup({
+    local: [{ id: 'a', title: 'Local' }],
+    cloud: [{ record_key: 'a', data: { id: 'a', title: 'Cloud' }, version: 1 }]
+  });
+  await assert.rejects(sync.initializeBaseline(), /read-back mismatch/);
+  assert.equal(rows.has('org:agenda'), false);
+});
+
+test('refuses to initialize a baseline when cloud tombstones exist', async () => {
+  const { sync, rows } = setup({
+    local: [], cloud: [],
+    tombstones: [{ record_key: 'deleted', version: 2, deleted_at: '2026-12-14T00:00:00Z' }]
+  });
+  await assert.rejects(sync.initializeBaseline(), /hay eliminaciones registradas en la nube/);
+  assert.equal(rows.has('org:agenda'), false);
+});
+
+
+test('blocks record deletion until attachment lifecycle is integrated', async () => {
+  const { sync, calls, rows } = setup({
+    baseline: [{ id: 'a', data: { title: 'Original' }, version: 1 }],
+    local: [],
+    cloud: [{ record_key: 'a', data: { title: 'Original' }, version: 2 }]
+  });
+  await assert.rejects(sync.reconcile(), /deletion sync is blocked until attachment cleanup/);
+  assert.equal(calls.length, 0);
+  assert.equal(rows.get('org:agenda').revision, 1);
+});
+
+test('initializes a verified cloud-origin baseline while preserving local edits', async () => {
+  const { sync, rows, calls, localRows } = setup({
+    local: [{ id: 'a', title: 'Edited on iPad' }],
+    cloud: [{ record_key: 'a', data: { id: 'a', title: 'Original cloud value' }, version: 7 }]
+  });
+  const result = await sync.initializeBaselineFromCloud();
+  assert.equal(result.source, 'cloud');
+  assert.equal(rows.get('org:agenda').revision, 1);
+  assert.deepEqual(rows.get('org:agenda').records, [
+    { id: 'a', data: { title: 'Original cloud value' }, version: 7 }
+  ]);
+  assert.deepEqual(localRows, [{ id: 'a', title: 'Edited on iPad' }]);
+  assert.equal(calls.length, 0);
+  const preview = await sync.preview();
+  assert.equal(preview.safeToApply, true);
+  assert.equal(preview.counts.updateCloud, 1);
+});

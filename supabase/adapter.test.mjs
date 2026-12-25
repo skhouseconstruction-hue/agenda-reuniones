@@ -8,6 +8,8 @@ function makeClient({rows=[{id:'record-1',version:2}]}={}) {
   update(payload){calls.push({method:'update',table,payload});return this;},
   delete(){calls.push({method:'delete',table});return this;},
   not(column,operator,value){calls.push({method:'not',table,column,operator,value});return this;},
+  order(column,options){calls.push({method:'order',table,column,options});return this;},
+  limit(value){calls.push({method:'limit',table,value});return this;},
   is(column,value){calls.push({method:'is',table,column,value});return this;},
   select(columns){calls.push({method:'select',table,columns});return this;},
   eq(column,value){calls.push({method:'eq',table,column,value});return this;},
@@ -33,7 +35,7 @@ test('stale update returns null rather than overwriting',async()=>{
  assert.equal(await a.updateRecord('agenda','event-1',{title:'stale'},1),null);
 });
 test('removeRecord writes a version-guarded tombstone instead of a physical delete',async()=>{
- const {client,calls}=makeClient({rows:[{id:'record-1',version:3,deleted_at:'2026-12-14T00:00:00Z'}]}), a=createAgendaSyncAdapter({client,organizationId:'org-1'});
+ const {client,calls}=makeClient({rows:[{id:'record-1',organization_id:'org-1',module_key:'agenda',record_key:'event-1',version:3,updated_at:'2026-12-14T00:00:00Z',deleted_at:'2026-12-14T00:00:00Z'}]}), a=createAgendaSyncAdapter({client,organizationId:'org-1'});
  const result=await a.removeRecord('agenda','event-1',2);
  assert.equal(result.version,3);
  assert.ok(calls.some(c=>c.method==='update'&&c.payload.deleted_at));

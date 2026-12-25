@@ -63,7 +63,8 @@ function snapshot(local, cloud) {
 export function createThreeWaySync({
   adapter, moduleKeys, baselineStore, organizationId,
   readLocal, writeLocalRecord, removeLocalRecord, backupLocal,
-  tombstonesEnabled = false
+  tombstonesEnabled = false,
+  allowDeletes = false
 }) {
   if (!adapter || typeof adapter.pullModule !== 'function' ||
       typeof adapter.pullTombstones !== 'function' ||
@@ -108,6 +109,96 @@ export function createThreeWaySync({
     };
   }
 
+  async function initializeBaseline() {
+    if (busy) throw new Error('A three-way synchronization is already running.');
+    busy = true;
+    try {
+      const results = [];
+      for (const moduleKey of keys) {
+        const state = await readState(moduleKey);
+        if (state.baselineRevision !== 0 || state.baseline.length) {
+          throw new Error(moduleKey + ': ya existe una referencia inicial; no se reemplazará.');
+        }
+        if (state.tombstones.length) {
+          throw new Error(moduleKey + ': hay eliminaciones registradas en la nube; no se puede establecer una referencia inicial automáticamente.');
+        }
+        const records = snapshot(state.local, state.cloud);
+        const [localCheckRaw, cloudCheckRaw, tombstoneCheck] = await Promise.all([
+          readLocal(moduleKey),
+          adapter.pullModule(moduleKey, { limit: 1000 }),
+          adapter.pullTombstones(moduleKey, { limit: 1000 })
+        ]);
+        if ((tombstoneCheck || []).length) {
+          throw new Error(moduleKey + ': apareció una eliminación durante la verificación.');
+        }
+        const verifiedRecords = snapshot(
+          normalizeLocal(localCheckRaw, moduleKey),
+          normalizeCloud(cloudCheckRaw || [], moduleKey)
+        );
+        if (canonicalJson(records) !== canonicalJson(verifiedRecords)) {
+          throw new Error(moduleKey + ': los datos cambiaron durante la verificación; vuelve a revisar.');
+        }
+        const saved = await baselineStore.commitVerifiedSnapshot({
+          organizationId, moduleKey, records: verifiedRecords,
+          expectedRevision: 0,
+          verification: { verified: true, remoteReadBack: true, localReadBack: true }
+        });
+        results.push({ moduleKey, baselineRevision: saved.revision, records: saved.records.length });
+      }
+      return { initialized: true, modules: results };
+    } finally {
+      busy = false;
+    }
+  }
+
+  // Establish a device baseline from a stable cloud snapshot while preserving
+  // intentional local edits as pending changes. This is opt-in and must only
+  // be used when the cloud is the explicitly trusted starting point.
+  async function initializeBaselineFromCloud() {
+    if (busy) throw new Error('A three-way synchronization is already running.');
+    busy = true;
+    try {
+      const results = [];
+      for (const moduleKey of keys) {
+        const state = await readState(moduleKey);
+        if (state.baselineRevision !== 0 || state.baseline.length) {
+          throw new Error(moduleKey + ': ya existe una referencia inicial; no se reemplazará.');
+        }
+        if (state.tombstones.length) {
+          throw new Error(moduleKey + ': hay eliminaciones registradas en la nube; no se puede establecer una referencia inicial automáticamente.');
+        }
+        const cloudRecords = state.cloud.map((row) => ({
+          id: String(row.record_key), data: dataOf(row.data), version: row.version
+        }));
+        const [localCheckRaw, cloudCheckRaw, tombstoneCheck] = await Promise.all([
+          readLocal(moduleKey),
+          adapter.pullModule(moduleKey, { limit: 1000 }),
+          adapter.pullTombstones(moduleKey, { limit: 1000 })
+        ]);
+        if ((tombstoneCheck || []).length) {
+          throw new Error(moduleKey + ': apareció una eliminación durante la verificación.');
+        }
+        const localBefore = canonicalJson(state.local);
+        const localAfter = canonicalJson(normalizeLocal(localCheckRaw, moduleKey));
+        const cloudAfter = normalizeCloud(cloudCheckRaw || [], moduleKey).map((row) => ({
+          id: String(row.record_key), data: dataOf(row.data), version: row.version
+        }));
+        if (localBefore !== localAfter || canonicalJson(cloudRecords) !== canonicalJson(cloudAfter)) {
+          throw new Error(moduleKey + ': los datos cambiaron durante la verificación; vuelve a revisar.');
+        }
+        const saved = await baselineStore.commitVerifiedSnapshot({
+          organizationId, moduleKey, records: cloudRecords,
+          expectedRevision: 0,
+          verification: { verified: true, remoteReadBack: true, localReadBack: true }
+        });
+        results.push({ moduleKey, baselineRevision: saved.revision, records: saved.records.length });
+      }
+      return { initialized: true, source: 'cloud', modules: results };
+    } finally {
+      busy = false;
+    }
+  }
+
   async function preview() {
     const modules = [];
     for (const moduleKey of keys) {
@@ -144,6 +235,9 @@ export function createThreeWaySync({
           throw new Error(moduleKey + ': baseline changed; preview again before applying.');
         }
         const actions = freshPlan.actions;
+        if (!allowDeletes && (actions.deleteCloud.length || actions.deleteLocal.length)) {
+          throw new Error(moduleKey + ': deletion sync is blocked until attachment cleanup and recovery are integrated. No deletion was applied.');
+        }
         const localMutations = actions.createLocal.length + actions.updateLocal.length + actions.deleteLocal.length;
         if (localMutations) await backupLocal(moduleKey);
 
@@ -202,5 +296,5 @@ export function createThreeWaySync({
     }
   }
 
-  return Object.freeze({ preview, reconcile, get busy() { return busy; } });
+  return Object.freeze({ preview, initializeBaseline, initializeBaselineFromCloud, reconcile, get busy() { return busy; } });
 }
