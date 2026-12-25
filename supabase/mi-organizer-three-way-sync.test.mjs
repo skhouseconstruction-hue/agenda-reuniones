@@ -281,3 +281,24 @@ test('two isolated devices exchange edits bidirectionally through the shared clo
   assert.equal(android.read()[0].status, 'En proceso');
   assert.equal(ipad.read()[0].status, 'En proceso');
 });
+
+test('cloud-origin baseline keeps the iPad edit pending and scopes it to one record', async () => {
+  const f = fixture({
+    local: [
+      { id: 'p1', task: 'PRUEBA SINCRONIZACIÓN EDITAR-ELIMINAR', notes: 'EDICIÓN DE PRUEBA DESDE IPAD 04' },
+      { id: 'real-1', task: 'Registro real intacto', notes: 'No tocar' }
+    ],
+    cloud: [
+      { record_key: 'p1', data: { id: 'p1', task: 'PRUEBA SINCRONIZACIÓN EDITAR-ELIMINAR', notes: 'Nota original' }, version: 5 },
+      { record_key: 'real-1', data: { id: 'real-1', task: 'Registro real intacto', notes: 'No tocar' }, version: 8 }
+    ]
+  });
+  const result = await f.sync.initializeBaselineFromCloud();
+  assert.equal(result.source, 'cloud');
+  assert.equal(f.localRows.find((row) => row.id === 'p1').notes, 'EDICIÓN DE PRUEBA DESDE IPAD 04');
+  assert.equal(f.remote.find((row) => row.record_key === 'p1').data.notes, 'Nota original');
+  const preview = await f.sync.preview();
+  assert.equal(preview.counts.updateCloud, 1);
+  assert.equal(preview.counts.conflicts, 0);
+  assert.equal(f.remote.find((row) => row.record_key === 'real-1').version, 8);
+});
