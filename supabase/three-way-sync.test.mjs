@@ -176,3 +176,21 @@ test('blocks record deletion until attachment lifecycle is integrated', async ()
   assert.equal(calls.length, 0);
   assert.equal(rows.get('org:agenda').revision, 1);
 });
+
+test('initializes a verified cloud-origin baseline while preserving local edits', async () => {
+  const { sync, rows, calls, localRows } = setup({
+    local: [{ id: 'a', title: 'Edited on iPad' }],
+    cloud: [{ record_key: 'a', data: { id: 'a', title: 'Original cloud value' }, version: 7 }]
+  });
+  const result = await sync.initializeBaselineFromCloud();
+  assert.equal(result.source, 'cloud');
+  assert.equal(rows.get('org:agenda').revision, 1);
+  assert.deepEqual(rows.get('org:agenda').records, [
+    { id: 'a', data: { title: 'Original cloud value' }, version: 7 }
+  ]);
+  assert.deepEqual(localRows, [{ id: 'a', title: 'Edited on iPad' }]);
+  assert.equal(calls.length, 0);
+  const preview = await sync.preview();
+  assert.equal(preview.safeToApply, true);
+  assert.equal(preview.counts.updateCloud, 1);
+});
