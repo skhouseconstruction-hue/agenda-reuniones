@@ -132,7 +132,7 @@ async function initialize() {
     const experimental = document.createElement('section');
     experimental.id = 'miOrganizerThreeWayTest';
     experimental.style.cssText = 'margin:12px 0;padding:14px;border:1px dashed #9aaec4;border-radius:12px;background:#f8fafc';
-    experimental.innerHTML = '<h3 style="margin:0 0 7px">Prueba controlada · un solo pendiente</h3><p style="margin:0 0 10px;font-size:13px;color:#526174">Esta prueba solo puede leer o modificar el pendiente llamado exactamente “' + testLabel + '”. Los demás registros quedan fuera.</p><button id="moThreeWayPreview" type="button">Revisar cambios</button> <button id="moThreeWayBaseline" type="button" hidden>Establecer referencia inicial</button> <button id="moThreeWayApply" type="button" disabled>Aplicar sincronización</button><div id="moThreeWayStatus" role="status" style="margin-top:9px;font-size:13px;white-space:pre-wrap"></div>';
+    experimental.innerHTML = '<h3 style="margin:0 0 7px">Prueba controlada · un solo pendiente</h3><p style="margin:0 0 10px;font-size:13px;color:#526174">Esta prueba solo puede leer o modificar el pendiente llamado exactamente “' + testLabel + '”. Los demás registros quedan fuera.</p><button id="moThreeWayPreview" type="button">Revisar cambios</button> <button id="moThreeWayBaseline" type="button" hidden>Tomar referencia original de la nube</button> <button id="moThreeWayApply" type="button" disabled>Aplicar sincronización</button><div id="moThreeWayStatus" role="status" style="margin-top:9px;font-size:13px;white-space:pre-wrap"></div>';
     root.append(experimental);
     const previewButton = experimental.querySelector('#moThreeWayPreview');
     const applyButton = experimental.querySelector('#moThreeWayApply');
